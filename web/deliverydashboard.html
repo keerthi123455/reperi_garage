@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reperi Delivery Partner - Dashboard</title>
+    <meta name="theme-color" content="#F4F6F9">
+    <!-- "Add to Home Screen" opens this as its own app, which keeps the login on the phone -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Reperi Jobs">
+    <link rel="apple-touch-icon" href="icons/Icon-192.png">
+    <link rel="icon" type="image/png" href="icons/Icon-192.png">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
     <script>
@@ -36,528 +43,166 @@
       }
     </script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        /* ── Reperi delivery dashboard · light mode ───────────────────────── */
+        :root {
+            --bg: #F4F6F9; --card: #FFFFFF; --line: #E3E7EE; --line2: #CBD2DC;
+            --text: #15171A; --mut: #5F6672; --navy: #0B2A6F; --navy2: #163B8C;
+            --yellow: #FFD400; --green: #17803D; --green-bg: #E7F5EC; --red: #C62828; --red-bg: #FDECEC;
+            --amber-bg: #FEF3C7; --amber: #78350F; --blue-bg: #E6F1FB; --blue: #0C447C;
         }
-
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #1a1a1a 0%, #0a0a0a 100%);
-            min-height: 100vh;
-            padding: 20px;
+            background: var(--bg); color: var(--text); min-height: 100vh; padding: 14px 14px 40px; font-size: 16px;
         }
+        .container { width: 100%; max-width: 640px; margin: 0 auto; }
+        button { font-family: inherit; }
 
-        .container {
-            width: 100%;
-            max-width: 640px;
-            margin: 0 auto;
-        }
+        /* Loading / error */
+        #loadingScreen { text-align: center; padding: 80px 20px; }
+        .loading-spinner { display: inline-block; width: 42px; height: 42px; border: 4px solid var(--line); border-top-color: var(--navy); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { color: var(--mut); margin-top: 18px; font-size: 15px; }
+        #errorScreen { display: none; background: var(--card); border-radius: 20px; padding: 36px 24px; text-align: center; border: 1px solid var(--line); margin-top: 40px; }
+        .error-icon { font-size: 40px; margin-bottom: 14px; }
+        .error-text { color: var(--red); font-size: 16px; margin-bottom: 22px; line-height: 1.5; font-weight: 600; }
+        .redirect-btn { width: 100%; min-height: 56px; background: var(--navy); color: #fff; border: none; border-radius: 14px; font-weight: 800; font-size: 17px; cursor: pointer; }
+        #dashboardScreen { display: none; }
 
-        #loadingScreen {
-            text-align: center;
-            padding: 60px 20px;
-        }
+        /* Top bar */
+        .topbar { display: flex; align-items: center; gap: 12px; padding: 4px 2px 14px; }
+        .brand-logo { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; display: block; }
+        .top-text { flex: 1; min-width: 0; }
+        .top-title { font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.1; }
+        .top-sub { font-size: 13.5px; color: var(--mut); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .logout-btn { min-height: 44px; padding: 0 14px; background: var(--card); color: var(--navy); border: 1.5px solid var(--line2); border-radius: 12px; font-weight: 800; font-size: 14px; cursor: pointer; flex-shrink: 0; }
+        .logout-btn:active { background: var(--bg); }
 
-        .loading-spinner {
-            display: inline-block;
-            width: 40px;
-            height: 40px;
-            border: 4px solid #333;
-            border-top: 4px solid #D4A017;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-        }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+        .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 8px; text-align: center; min-width: 0; }
+        .stat b { display: block; font-size: 20px; font-weight: 800; color: var(--navy); line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+        .stat span { display: block; font-size: 12px; color: var(--mut); margin-top: 3px; }
+        .status-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; text-transform: capitalize; }
+        .status-badge.active { background: var(--green-bg); color: var(--green); }
+        .status-badge.suspended { background: var(--red-bg); color: var(--red); }
+        .partner-extra { font-size: 12.5px; color: var(--mut); margin: -6px 2px 14px; }
 
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
+        /* Search */
+        .search-wrap { position: relative; margin-bottom: 8px; }
+        .search-wrap .s-ic { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); font-size: 19px; color: var(--mut); pointer-events: none; }
+        .search-input { width: 100%; min-height: 56px; border: 2px solid var(--line2); border-radius: 16px; background: var(--card); padding: 0 52px 0 46px; font-size: 17px; color: var(--text); font-family: inherit; -webkit-appearance: none; appearance: none; }
+        .search-input:focus { outline: none; border-color: var(--navy); }
+        .search-input::placeholder { color: #8A9099; }
+        .search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--bg); color: var(--mut); font-size: 18px; font-weight: 800; cursor: pointer; display: none; }
+        .search-clear.show { display: block; }
+        .list-meta { font-size: 13.5px; color: var(--mut); margin: 4px 4px 12px; }
 
-        .loading-text {
-            color: #999;
-            margin-top: 20px;
-            font-size: 14px;
-        }
+        /* Sections */
+        .card { background: transparent; border: none; padding: 0; margin-bottom: 6px; }
+        .section-title { font-size: 13px; font-weight: 800; color: var(--mut); text-transform: uppercase; letter-spacing: .8px; margin: 10px 4px 10px; }
+        .bookings-list { display: flex; flex-direction: column; gap: 14px; }
+        .no-bookings { text-align: center; padding: 40px 20px; color: var(--mut); background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+        .no-bookings b { display: block; font-size: 18px; color: var(--text); margin-bottom: 6px; }
+        .no-bookings p { font-size: 15px; line-height: 1.5; }
 
-        #errorScreen {
-            display: none;
-            background: #1a1a1a;
-            border-radius: 20px;
-            padding: 40px;
-            text-align: center;
-            border: 1px solid #333;
-        }
+        /* Job card */
+        .booking-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+        .job-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .job-tag { display: inline-block; font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 8px; letter-spacing: .3px; }
+        .t-pickup { background: var(--blue-bg); color: var(--blue); }
+        .t-puc { background: var(--green-bg); color: var(--green); }
+        .t-insp { background: #EEEDFE; color: #3C3489; }
+        .t-claim { background: var(--amber-bg); color: var(--amber); }
+        .job-time { font-size: 13px; color: var(--mut); }
+        .booking-title { font-size: 20px; font-weight: 800; color: var(--text); margin-top: 8px; line-height: 1.25; overflow-wrap: anywhere; }
+        .booking-type { font-size: 13.5px; color: var(--mut); margin-top: 2px; }
+        .job-car { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 15.5px; font-weight: 600; color: var(--text); }
+        .plate { display: inline-flex; align-items: center; border: 2px solid #111; border-radius: 7px; background: #fff; overflow: hidden; max-width: 100%; }
+        .plate i { font-style: normal; background: #1a4fb5; color: #fff; font-weight: 800; font-size: 8px; writing-mode: vertical-rl; transform: rotate(180deg); padding: 0 2px; align-self: stretch; display: flex; align-items: center; }
+        .plate b { font-size: 15px; font-weight: 900; letter-spacing: 1px; padding: 3px 8px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .job-cust { margin-top: 12px; font-size: 17px; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
+        .job-phone { font-size: 14px; color: var(--mut); font-weight: 600; }
+        .job-addr { margin-top: 3px; font-size: 15px; color: var(--mut); line-height: 1.4; overflow-wrap: anywhere; }
+        .job-addr b { color: var(--text); font-weight: 700; }
+        .job-price-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+        .booking-price { font-size: 20px; font-weight: 900; color: var(--text); }
+        .cod-pill { display: inline-block; background: var(--red-bg); color: var(--red); font-size: 13px; font-weight: 800; padding: 5px 10px; border-radius: 8px; }
+        .paid-pill { display: inline-block; background: var(--green-bg); color: var(--green); font-size: 13px; font-weight: 800; padding: 5px 10px; border-radius: 8px; }
+        .job-id { font-size: 12px; color: #8A9099; margin-top: 10px; font-family: ui-monospace, Menlo, monospace; }
+        .booking-detail-row { font-size: 15px; color: var(--mut); margin-top: 6px; line-height: 1.45; overflow-wrap: anywhere; }
+        .booking-detail-row strong { color: var(--text); }
 
-        .error-icon {
-            font-size: 40px;
-            margin-bottom: 16px;
-        }
+        /* Big call / navigate */
+        .big-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+        .big-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 56px; border-radius: 14px; border: 2px solid var(--line2); background: var(--card); color: var(--navy); font-size: 17px; font-weight: 800; text-decoration: none; text-align: center; padding: 0 8px; cursor: pointer; }
+        .big-btn:active { background: var(--bg); }
+        .big-btn.off { color: #A0A6AF; border-style: dashed; pointer-events: none; }
+        .navigate-btn { display: inline-block; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--line2); color: var(--navy); font-weight: 800; text-decoration: none; }
+        .navigate-btn.disabled { color: #A0A6AF; border-style: dashed; }
+        .call-link { color: var(--navy); font-weight: 800; text-decoration: none; }
 
-        .error-text {
-            color: #ff6b6b;
-            font-size: 14px;
-            margin-bottom: 24px;
-            line-height: 1.5;
-        }
+        /* Slot */
+        .slot-banner { display: flex; align-items: center; gap: 10px; background: var(--amber-bg); border-radius: 14px; padding: 10px 12px; margin-top: 10px; }
+        .slot-banner .slot-icon { font-size: 20px; flex-shrink: 0; }
+        .slot-banner .slot-when { font-size: 15.5px; font-weight: 800; color: var(--amber); }
+        .slot-banner .slot-mode { font-size: 13.5px; color: var(--amber); margin-top: 1px; }
+        .slot-banner.soon { background: var(--red-bg); }
+        .slot-banner.soon .slot-when, .slot-banner.soon .slot-mode { color: var(--red); }
 
-        .redirect-btn {
-            padding: 12px 24px;
-            background: #D4A017;
-            color: #000;
-            border: none;
-            border-radius: 10px;
-            font-weight: 800;
-            font-size: 13px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            cursor: pointer;
-        }
+        /* Stage / main action */
+        .stage-block { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line2); }
+        .stage-current { font-size: 14px; font-weight: 800; color: var(--navy); }
+        .stage-current::before { content: 'Now: '; color: var(--mut); font-weight: 600; }
+        .stage-updated { font-size: 12.5px; color: var(--mut); margin-top: 2px; }
+        .advance-btn { display: block; width: 100%; min-height: 60px; margin-top: 12px; border: none; border-radius: 16px; background: var(--navy); color: #fff; font-size: 18px; font-weight: 800; letter-spacing: .2px; cursor: pointer; padding: 10px; }
+        .advance-btn:active { background: var(--navy2); }
+        .advance-btn:disabled { opacity: .45; cursor: not-allowed; }
+        .advance-btn.secondary { background: var(--card); color: var(--navy); border: 2px solid var(--line2); min-height: 52px; font-size: 16px; }
+        .delivered-pill { display: block; text-align: center; margin-top: 12px; padding: 14px; border-radius: 14px; background: var(--green-bg); color: var(--green); font-weight: 800; font-size: 16px; }
+        .otp-box { background: var(--bg); border-radius: 16px; padding: 16px; text-align: center; margin-top: 12px; }
+        .otp-box-label { color: var(--mut); font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+        .otp-code { color: var(--navy); font-size: 44px; font-weight: 900; letter-spacing: 10px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+        .otp-box-hint { color: var(--mut); font-size: 14px; line-height: 1.45; }
+        .otp-verified { color: var(--green); background: var(--green-bg); border-radius: 12px; padding: 10px 12px; font-weight: 800; font-size: 15px; margin-top: 12px; text-align: center; }
+        .cash-box { background: #FFF4E5; border: 2px solid #F5B356; border-radius: 16px; padding: 14px; text-align: center; margin-top: 12px; }
+        .cash-box-title { color: #8A4B00; font-weight: 900; font-size: 18px; margin-bottom: 4px; }
+        .cash-box-hint { color: #6B4A1F; font-size: 14px; margin-bottom: 4px; line-height: 1.45; }
+        .cash-confirm-btn { background: #E07B00; color: #fff; }
+        .pickupdrop-pill { font-size: 13px; color: var(--mut); }
 
-        #dashboardScreen {
-            display: none;
-        }
-
-        .card {
-            background: #1a1a1a;
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-            border: 1px solid #333;
-            margin-bottom: 20px;
-        }
-
-        .dashboard-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid #333;
-        }
-
-        .dashboard-header h2 {
-            color: #D4A017;
-            font-size: 24px;
-            font-weight: 900;
-        }
-
-        .logout-btn {
-            padding: 8px 16px;
-            background: #d32f2f;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 700;
-            font-size: 12px;
-            transition: all 0.3s ease;
-        }
-
-        .logout-btn:hover {
-            background: #b71c1c;
-        }
-
-        .partner-info {
-            background: #262626;
-            padding: 20px;
-            border-radius: 12px;
-            border: 1px solid #333;
-        }
-
-        .partner-info .email {
-            color: #D4A017;
-            font-weight: 700;
-            font-size: 16px;
-            margin-bottom: 18px;
-        }
-
-        .info-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid #333;
-        }
-
-        .info-row:last-child {
-            border-bottom: none;
-        }
-
-        .info-label {
-            color: #999;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            font-weight: 700;
-        }
-
-        .info-value {
-            color: #fff;
-            font-size: 14px;
-            font-weight: 700;
-        }
-
-        .status-badge {
-            padding: 4px 12px;
-            border-radius: 6px;
-            font-size: 11px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .status-badge.active {
-            background: rgba(81, 207, 102, 0.15);
-            color: #51cf66;
-        }
-
-        .status-badge.inactive,
-        .status-badge.suspended {
-            background: rgba(255, 107, 107, 0.15);
-            color: #ff6b6b;
-        }
-
-        .section-title {
-            color: #D4A017;
-            font-size: 16px;
-            font-weight: 900;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 16px;
-        }
-
-        .bookings-list {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-
-        .booking-card {
-            background: #262626;
-            border: 1px solid #3a3a3a;
-            border-radius: 14px;
-            padding: 18px;
-        }
-
-        .booking-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 10px;
-            margin-bottom: 12px;
-        }
-
-        .booking-title {
-            color: #fff;
-            font-weight: 800;
-            font-size: 15px;
-        }
-
-        .booking-type {
-            color: #666;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 2px;
-        }
-
-        .booking-price {
-            color: #D4A017;
-            font-weight: 900;
-            font-size: 16px;
-            white-space: nowrap;
-        }
-
-        .booking-detail-row {
-            color: #999;
-            font-size: 12.5px;
-            margin-bottom: 6px;
-            line-height: 1.5;
-        }
-
-        .booking-detail-row strong {
-            color: #ccc;
-        }
-
-        .booking-footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-top: 14px;
-            padding-top: 14px;
-            border-top: 1px solid #333;
-        }
-
-        .pickupdrop-pill {
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-size: 10.5px;
-            font-weight: 800;
-            text-transform: uppercase;
-            background: rgba(212, 160, 23, 0.12);
-            color: #D4A017;
-        }
-
-        .navigate-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 10px 18px;
-            background: #D4A017;
-            color: #000;
-            border: none;
-            border-radius: 8px;
-            font-weight: 800;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            text-decoration: none;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .navigate-btn:hover {
-            background: #e6b820;
-        }
-
-        .navigate-btn.disabled {
-            background: #333;
-            color: #666;
-            cursor: not-allowed;
-            pointer-events: none;
-        }
-
-        .stage-block {
-            margin-top: 14px;
-            padding-top: 14px;
-            border-top: 1px solid #333;
-        }
-
-        .stage-current {
-            color: #D4A017;
-            font-weight: 800;
-            font-size: 13px;
-            margin-bottom: 3px;
-        }
-
-        .stage-updated {
-            color: #777;
-            font-size: 11px;
-            margin-bottom: 12px;
-        }
-
-        .advance-btn {
-            width: 100%;
-            padding: 12px;
-            background: #D4A017;
-            color: #000;
-            border: none;
-            border-radius: 8px;
-            font-weight: 800;
-            font-size: 13px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            cursor: pointer;
-        }
-
-        .advance-btn:hover {
-            background: #e6b820;
-        }
-
-        .advance-btn:disabled {
-            background: #333;
-            color: #666;
-            cursor: not-allowed;
-        }
-
-        .delivered-pill {
-            display: inline-block;
-            padding: 8px 14px;
-            background: rgba(81, 207, 102, 0.15);
-            color: #51cf66;
-            border-radius: 8px;
-            font-weight: 800;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .otp-box {
-            background: rgba(212, 160, 23, 0.08);
-            border: 1px dashed rgba(212, 160, 23, 0.4);
-            border-radius: 10px;
-            padding: 14px;
-            text-align: center;
-        }
-
-        /* Time the customer picked in the app (booking slot). */
-        .slot-banner {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 4px 0 10px;
-            padding: 10px 12px;
-            border-radius: 10px;
-            background: rgba(212, 160, 23, 0.12);
-            border: 1px solid rgba(212, 160, 23, 0.45);
-        }
-        .slot-banner .slot-icon { font-size: 20px; line-height: 1; }
-        .slot-banner .slot-when { font-weight: 800; font-size: 14px; color: #f5c84c; }
-        .slot-banner .slot-mode { font-size: 12px; opacity: 0.85; margin-top: 2px; }
-        .slot-banner.soon { background: rgba(229, 57, 53, 0.14); border-color: rgba(229, 57, 53, 0.55); }
-        .slot-banner.soon .slot-when { color: #ff8a80; }
-        .cod-pill {
-            display: inline-block;
-            background: rgba(255, 152, 0, 0.15);
-            border: 1px solid rgba(255, 152, 0, 0.5);
-            color: #ffb74d;
-            padding: 3px 9px;
-            border-radius: 6px;
-            font-weight: 800;
-            font-size: 10.5px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 6px;
-        }
-
-        .call-link {
-            color: #D4A017;
-            font-weight: 700;
-            text-decoration: none;
-        }
-
-        .call-link:hover {
-            text-decoration: underline;
-        }
-
-        .cash-box {
-            background: rgba(255, 152, 0, 0.1);
-            border: 1px solid rgba(255, 152, 0, 0.5);
-            border-radius: 10px;
-            padding: 14px;
-            text-align: center;
-            margin-top: 10px;
-        }
-
-        .cash-box-title {
-            color: #ffb74d;
-            font-weight: 900;
-            font-size: 15px;
-            margin-bottom: 4px;
-        }
-
-        .cash-box-hint {
-            color: #ccc;
-            font-size: 12px;
-            margin-bottom: 12px;
-            line-height: 1.4;
-        }
-
-        .cash-confirm-btn {
-            background: #ff9800;
-            color: #1a1a1a;
-        }
-
-        .otp-box-label {
-            color: #999;
-            font-size: 12px;
-            margin-bottom: 6px;
-        }
-
-        .otp-code {
-            color: #D4A017;
-            font-size: 32px;
-            font-weight: 900;
-            letter-spacing: 8px;
-            margin-bottom: 10px;
-        }
-
-        .otp-box-hint {
-            color: #777;
-            font-size: 11.5px;
-            margin-bottom: 12px;
-            line-height: 1.4;
-        }
-
-        .advance-btn.secondary {
-            background: transparent;
-            border: 1px solid #444;
-            color: #ccc;
-        }
-
-        .advance-btn.secondary:hover {
-            background: #222;
-        }
-
-        .otp-verified {
-            color: #51cf66;
-            font-weight: 700;
-            font-size: 12.5px;
-            margin-bottom: 12px;
-            text-align: center;
-        }
-
-        .no-bookings {
-            text-align: center;
-            padding: 40px 20px;
-            color: #666;
-        }
-
-        .no-bookings p {
-            font-size: 14px;
-        }
-        /* ── Inspection visit tile (Doorstep Car Inspection / Vehicle Health Check) ── */
-        .insp-card { background: #13233F; border: 2px solid #3B82F6; }
-        .insp-tag {
-            display: inline-block; background: #3B82F6; color: #fff; border-radius: 8px;
-            padding: 4px 10px; font-size: 12px; font-weight: 900; letter-spacing: 1px; margin-bottom: 8px;
-        }
-        .insp-steps { display: flex; gap: 4px; margin-top: 14px; }
-        .insp-steps i { flex: 1; height: 7px; border-radius: 4px; background: #3a3f4a; }
-        .insp-steps i.done { background: #22c55e; }
-        .insp-steps i.now { background: #3B82F6; }
-        .insp-step-labels { display: flex; justify-content: space-between; gap: 4px; margin-top: 6px; font-size: 12px; color: #9aa4b5; }
-        .insp-step-labels span.on { color: #fff; font-weight: 800; }
+        /* Inspection visit */
+        .insp-card { border: 2px solid #AFA9EC; }
+        .insp-tag { display: none; }
+        .insp-steps { display: flex; gap: 5px; margin-top: 16px; }
+        .insp-steps i { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+        .insp-steps i.done { background: var(--green); }
+        .insp-steps i.now { background: var(--navy); }
+        .insp-step-labels { display: flex; justify-content: space-between; gap: 4px; margin-top: 6px; font-size: 12.5px; color: var(--mut); }
+        .insp-step-labels span.on { color: var(--navy); font-weight: 800; }
         .insp-photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-        .insp-photo { position: relative; width: 78px; height: 64px; border-radius: 12px; overflow: hidden; background: #2a2f3a; }
+        .insp-photo { position: relative; width: 84px; height: 70px; border-radius: 12px; overflow: hidden; background: var(--line); }
         .insp-photo img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
-        .insp-photo button {
-            position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%;
-            border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 22px; cursor: pointer;
-        }
-        .insp-add {
-            width: 78px; height: 64px; border-radius: 12px; border: 2px dashed #FDF003; color: #FDF003;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            font-size: 11px; font-weight: 900; text-align: center; cursor: pointer; animation: inspPulse 1.6s ease-in-out infinite;
-        }
+        .insp-photo button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 26px; cursor: pointer; }
+        .insp-add { width: 84px; height: 70px; border-radius: 12px; border: 2.5px dashed var(--navy); color: var(--navy); background: #F4F7FC; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; text-align: center; cursor: pointer; line-height: 1.25; }
         .insp-add input { display: none; }
-        @keyframes inspPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(253,240,3,.0); } 50% { box-shadow: 0 0 0 5px rgba(253,240,3,.18); } }
-        .insp-action {
-            width: 100%; margin-top: 14px; border: 0; border-radius: 14px; padding: 16px 12px;
-            font-size: 17px; font-weight: 900; letter-spacing: .5px; cursor: pointer; color: #fff; background: #3B82F6;
-        }
-        .insp-action.green { background: #22c55e; }
+        .insp-action { display: block; width: 100%; min-height: 60px; margin-top: 14px; border: 0; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: 800; cursor: pointer; color: #fff; background: var(--navy); }
+        .insp-action.green { background: var(--green); }
         .insp-action:disabled { opacity: .45; cursor: not-allowed; }
-        .insp-note { text-align: center; font-size: 13px; color: #9aa4b5; margin-top: 8px; }
-        .insp-done { margin-top: 14px; padding: 12px; border-radius: 14px; background: rgba(34,197,94,.15); color: #86efac; font-weight: 800; text-align: center; }
+        .insp-note { text-align: center; font-size: 14px; color: var(--mut); margin-top: 8px; }
+        .insp-done { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--green-bg); color: var(--green); font-weight: 800; text-align: center; }
 
         /* ── OBD Report (inspection visits) ── */
-        .obd-btn { width: 100%; margin-top: 14px; border: 0; border-radius: 14px; padding: 15px 12px; font-size: 18px; font-weight: 900;
-            letter-spacing: .5px; cursor: pointer; background: #FDF003; color: #022B57; box-shadow: 0 0 0 5px rgba(253,240,3,.18); font-family: inherit; }
-        .obd-btn-sub { text-align: center; font-size: 13px; color: #c9d4e8; margin-top: 7px; }
-        .obd-strip { margin-top: 14px; border-radius: 14px; background: rgba(253,240,3,.12); border: 2px solid #FDF003; padding: 12px;
-            display: flex; gap: 10px; align-items: center; cursor: pointer; }
+        .obd-btn { width: 100%; min-height: 58px; margin-top: 14px; border: 0; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: 900; letter-spacing: .3px; cursor: pointer; background: var(--yellow); color: #022B57; font-family: inherit; }
+        .obd-btn-sub { text-align: center; font-size: 13.5px; color: var(--mut); margin-top: 7px; }
+        .obd-strip { margin-top: 14px; border-radius: 16px; background: #FFFBE0; border: 2px solid #E8C200; padding: 12px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
         .obd-strip .ic { font-size: 26px; flex-shrink: 0; }
-        .obd-strip b { display: block; color: #FDF003; font-size: 15px; }
-        .obd-strip span { font-size: 12.5px; color: #dde3ee; }
-        .obd-strip .go { margin-left: auto; background: #FDF003; color: #022B57; font-weight: 900; font-size: 13px; border-radius: 10px;
-            padding: 9px 12px; white-space: nowrap; flex-shrink: 0; }
-        .obd-strip.wait { border-color: #93c5fd; background: rgba(147,197,253,.12); }
-        .obd-strip.wait b { color: #93c5fd; }
-        .obd-strip.wait .go { background: #93c5fd; }
-        .obd-x { width: 36px; height: 36px; border-radius: 50%; background: #F1EFEA; border: 0; font-size: 17px; color: #63656B; cursor: pointer; flex-shrink: 0; }
+        .obd-strip b { display: block; color: #022B57; font-size: 15.5px; }
+        .obd-strip span { font-size: 13px; color: var(--mut); }
+        .obd-strip .go { margin-left: auto; background: var(--yellow); color: #022B57; font-weight: 900; font-size: 14px; border-radius: 10px; padding: 10px 14px; white-space: nowrap; flex-shrink: 0; }
+        .obd-strip.wait { border-color: #85B7EB; background: var(--blue-bg); }
+        .obd-strip.wait b { color: var(--blue); }
+        .obd-strip.wait .go { background: #85B7EB; color: #042C53; }
+        .obd-x { width: 40px; height: 40px; border-radius: 50%; background: #F1EFEA; border: 0; font-size: 17px; color: #63656B; cursor: pointer; flex-shrink: 0; }
         .obd-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .obd-step { margin-top: 18px; }
         .obd-sn { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 900; color: #15171A; }
@@ -566,27 +211,22 @@
         .obd-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
         .obd-shot { aspect-ratio: 1; border-radius: 12px; background: #1f2937; position: relative; overflow: hidden; }
         .obd-shot img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: zoom-in; }
-        .obd-shot button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0;
-            background: rgba(0,0,0,.65); color: #fff; font-size: 13px; cursor: pointer; }
-        .obd-add { aspect-ratio: 1; border-radius: 12px; border: 2.5px dashed #022B57; color: #022B57; background: #F4F7FC; display: flex;
-            flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; text-align: center; cursor: pointer; }
+        .obd-shot button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; cursor: pointer; }
+        .obd-add { aspect-ratio: 1; border-radius: 12px; border: 2.5px dashed #022B57; color: #022B57; background: #F4F7FC; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; text-align: center; cursor: pointer; }
         .obd-add big { font-size: 28px; line-height: 1; }
         .obd-add input { display: none; }
         .obd-hint { font-size: 13px; color: #63656B; margin-top: 7px; line-height: 1.4; }
-        .obd-text { width: 100%; min-height: 100px; margin-top: 10px; border: 2px solid #E3E0D8; border-radius: 14px; padding: 12px;
-            font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; color: #15171A; resize: vertical; box-sizing: border-box; }
+        .obd-text { width: 100%; min-height: 100px; margin-top: 10px; border: 2px solid #E3E0D8; border-radius: 14px; padding: 12px; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.4; color: #15171A; resize: vertical; box-sizing: border-box; }
         .obd-text:focus { outline: none; border-color: #022B57; }
         .obd-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
-        .obd-chips button { border: 1.5px solid #E3E0D8; background: #fff; border-radius: 20px; padding: 7px 11px; font-size: 13.5px;
-            font-weight: 700; color: #3d4048; cursor: pointer; font-family: inherit; }
+        .obd-chips button { border: 1.5px solid #E3E0D8; background: #fff; border-radius: 20px; padding: 8px 12px; font-size: 14px; font-weight: 700; color: #3d4048; cursor: pointer; font-family: inherit; }
         .obd-navy { background: #022B57; color: #fff; border: none; }
         .obd-navy:disabled { opacity: .4; cursor: not-allowed; }
         .obd-wa { background: #1FAF54; color: #fff; border: none; }
         .obd-wa:disabled { opacity: .4; cursor: not-allowed; }
         .obd-center { text-align: center; font-size: 13px; color: #63656B; margin-top: 8px; line-height: 1.4; }
         .obd-score { display: flex; gap: 10px; margin-top: 14px; }
-        .obd-score .num { width: 104px; flex-shrink: 0; background: #0B2A6F; border-radius: 14px; color: #fff; display: flex;
-            flex-direction: column; align-items: center; justify-content: center; padding: 10px 0; }
+        .obd-score .num { width: 104px; flex-shrink: 0; background: #0B2A6F; border-radius: 14px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 0; }
         .obd-score .num b { font-size: 34px; color: #FFD400; line-height: 1; }
         .obd-score .num span { font-size: 10px; font-weight: 800; margin-top: 6px; letter-spacing: .5px; }
         .obd-score .vd { background: #F1F3F6; border-radius: 12px; padding: 10px 11px; font-size: 13.5px; line-height: 1.42; color: #2b2e35; }
@@ -596,21 +236,18 @@
         .obd-bar i { flex: 1; height: 12px; background: #E3E7EE; border-radius: 4px; overflow: hidden; }
         .obd-bar u { display: block; height: 100%; }
         .obd-bar b { width: 22px; text-align: right; font-size: 15px; }
-        .obd-spin { width: 56px; height: 56px; border: 5px solid #E3E0D8; border-top-color: #022B57; border-radius: 50%;
-            margin: 40px auto 18px; animation: cpspin 1s linear infinite; }
+        .obd-spin { width: 56px; height: 56px; border: 5px solid #E3E0D8; border-top-color: #022B57; border-radius: 50%; margin: 40px auto 18px; animation: cpspin 1s linear infinite; }
 
         /* ── Collect payment (UPI QR / cash) ── */
         .cp-dim { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 9999; display: flex; align-items: flex-end; justify-content: center; }
         .cp-dim.center { align-items: center; padding: 20px; }
-        .cp-sheet { width: 100%; max-width: 520px; max-height: 94vh; overflow-y: auto; background: #fff; border-radius: 26px 26px 0 0;
-            padding: 14px 18px calc(22px + env(safe-area-inset-bottom)); box-sizing: border-box; font-family: inherit; color: #15171A; }
+        .cp-sheet { width: 100%; max-width: 520px; max-height: 94vh; overflow-y: auto; background: #fff; border-radius: 26px 26px 0 0; padding: 14px 18px calc(22px + env(safe-area-inset-bottom)); box-sizing: border-box; font-family: inherit; color: #15171A; }
         .cp-dialog { width: 100%; max-width: 380px; background: #fff; border-radius: 22px; padding: 22px; box-sizing: border-box; text-align: center; color: #15171A; }
         .cp-handle { width: 40px; height: 4px; border-radius: 2px; background: #E3E0D8; margin: 0 auto 14px; }
         .cp-h { font-size: 22px; font-weight: 900; }
         .cp-sub { font-size: 16px; font-weight: 600; color: #63656B; margin-top: 4px; line-height: 1.4; }
         .cp-amt { font-size: 40px; font-weight: 900; color: #022B57; margin: 10px 0 4px; word-break: break-word; }
-        .cp-opt { display: flex; align-items: center; gap: 14px; width: 100%; border: 2px solid #E3E0D8; border-radius: 18px; padding: 16px;
-            margin-top: 12px; background: #fff; text-align: left; cursor: pointer; font-family: inherit; box-sizing: border-box; }
+        .cp-opt { display: flex; align-items: center; gap: 14px; width: 100%; border: 2px solid #E3E0D8; border-radius: 18px; padding: 16px; margin-top: 12px; background: #fff; text-align: left; cursor: pointer; font-family: inherit; box-sizing: border-box; }
         .cp-opt:active { background: #F6F5F1; }
         .cp-ic { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 27px; flex-shrink: 0; }
         .cp-opt b { display: block; font-size: 20px; font-weight: 900; color: #15171A; }
@@ -629,96 +266,102 @@
         @keyframes cpspin { to { transform: rotate(360deg); } }
 
         /* ── Fleet pickups: 21-point inspection photos ── */
-        .fleet-card { background: #13233F; border: 2px solid #3B82F6; border-radius: 22px; padding: 18px; margin-bottom: 16px; color: #fff; }
-        .fleet-card.done { border-color: #22c55e; background: #12261b; }
-        .fleet-tag { display: inline-block; background: #3B82F6; color: #fff; font-weight: 900; font-size: 14px; padding: 6px 12px; border-radius: 20px; letter-spacing: .5px; }
-        .fleet-co { font-size: 23px; font-weight: 900; margin-top: 10px; word-break: break-word; }
-        .fleet-model { font-size: 17px; font-weight: 700; color: #c9d4e8; margin-top: 2px; }
-        .fleet-plate { display: inline-flex; border: 2.5px solid #111; border-radius: 8px; overflow: hidden; background: #fff; margin-top: 10px; max-width: 100%; }
-        .fleet-plate i { font-style: normal; background: #1a4fb5; color: #fff; font-weight: 800; font-size: 9px; writing-mode: vertical-rl; transform: rotate(180deg); padding: 0 3px; display: flex; align-items: center; }
-        .fleet-plate b { font-size: 22px; font-weight: 900; letter-spacing: 1.4px; padding: 6px 10px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .fleet-prog { margin-top: 16px; font-size: 19px; font-weight: 900; }
-        .fleet-bar { height: 10px; border-radius: 5px; background: #2a3550; margin-top: 6px; overflow: hidden; }
-        .fleet-bar div { height: 100%; background: #22c55e; transition: width .3s; }
-        .fleet-now { margin-top: 14px; background: #1d3a6b; border-radius: 16px; padding: 14px; }
-        .fleet-now b { display: block; font-size: 20px; font-weight: 900; color: #93c5fd; }
-        .fleet-now span { display: block; font-size: 16.5px; font-weight: 600; color: #e5ecf7; line-height: 1.45; margin-top: 4px; }
-        .fleet-shot { margin-top: 12px; min-height: 170px; border-radius: 16px; border: 3px dashed #60a5fa; background: #0e1a30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #93c5fd; font-weight: 900; font-size: 19px; cursor: pointer; position: relative; overflow: hidden; text-align: center; padding: 10px; }
+        .fleet-card { background: var(--card); border: 2px solid #85B7EB; border-radius: 20px; padding: 16px; margin-bottom: 14px; color: var(--text); }
+        .fleet-card.done { border-color: #97C459; }
+        .fleet-tag { display: inline-block; background: var(--blue-bg); color: var(--blue); font-weight: 800; font-size: 12.5px; padding: 4px 10px; border-radius: 8px; letter-spacing: .3px; }
+        .fleet-co { font-size: 20px; font-weight: 800; margin-top: 8px; word-break: break-word; }
+        .fleet-model { font-size: 15.5px; font-weight: 600; color: var(--mut); margin-top: 2px; }
+        .fleet-plate { display: inline-flex; border: 2px solid #111; border-radius: 7px; overflow: hidden; background: #fff; margin-top: 8px; max-width: 100%; }
+        .fleet-plate i { font-style: normal; background: #1a4fb5; color: #fff; font-weight: 800; font-size: 8px; writing-mode: vertical-rl; transform: rotate(180deg); padding: 0 2px; display: flex; align-items: center; }
+        .fleet-plate b { font-size: 17px; font-weight: 900; letter-spacing: 1.2px; padding: 4px 9px; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .fleet-prog { margin-top: 14px; font-size: 17px; font-weight: 800; }
+        .fleet-bar { height: 10px; border-radius: 5px; background: var(--line); margin-top: 6px; overflow: hidden; }
+        .fleet-bar div { height: 100%; background: var(--green); transition: width .3s; }
+        .fleet-now { margin-top: 12px; background: var(--blue-bg); border-radius: 16px; padding: 14px; }
+        .fleet-now b { display: block; font-size: 18px; font-weight: 900; color: var(--blue); }
+        .fleet-now span { display: block; font-size: 15.5px; font-weight: 600; color: #26303D; line-height: 1.45; margin-top: 4px; }
+        .fleet-shot { margin-top: 12px; min-height: 170px; border-radius: 16px; border: 3px dashed #378ADD; background: #F4F8FD; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--blue); font-weight: 900; font-size: 18px; cursor: pointer; position: relative; overflow: hidden; text-align: center; padding: 10px; }
         .fleet-shot .ic { font-size: 40px; }
-        .fleet-shot small { font-size: 14px; color: #9aa4b5; font-weight: 700; }
+        .fleet-shot small { font-size: 14px; color: var(--mut); font-weight: 700; }
         .fleet-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         .fleet-shot .over { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); color: #fff; padding: 10px; font-size: 16px; }
         .fleet-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 14px; }
-        .fleet-grid button { aspect-ratio: 1; border-radius: 9px; border: none; background: #2a3550; color: #9aa4b5; font-weight: 900; font-size: 14px; cursor: pointer; }
-        .fleet-grid button.ok { background: #16803d; color: #fff; }
-        .fleet-grid button.cur { outline: 3px solid #93c5fd; background: #3B82F6; color: #fff; }
-        .fleet-btn { display: block; width: 100%; min-height: 62px; border: none; border-radius: 16px; font-size: 19px; font-weight: 900; margin-top: 14px; cursor: pointer; }
-        .fleet-btn.green { background: #16a34a; color: #fff; }
-        .fleet-btn.blue { background: #3B82F6; color: #fff; }
-        .fleet-btn:disabled { background: #4b5563; color: #d1d5db; cursor: not-allowed; }
-        .fleet-hint { text-align: center; font-size: 14.5px; color: #9aa4b5; font-weight: 700; margin-top: 8px; }
-        .fleet-info { margin-top: 12px; font-size: 16px; color: #e5ecf7; line-height: 1.5; }
-        .fleet-done { margin-top: 14px; background: #16803d; color: #fff; border-radius: 14px; padding: 14px; font-weight: 900; font-size: 18px; text-align: center; }
+        .fleet-grid button { aspect-ratio: 1; border-radius: 9px; border: none; background: var(--line); color: var(--mut); font-weight: 900; font-size: 14px; cursor: pointer; }
+        .fleet-grid button.ok { background: var(--green); color: #fff; }
+        .fleet-grid button.cur { outline: 3px solid #85B7EB; background: var(--navy); color: #fff; }
+        .fleet-btn { display: block; width: 100%; min-height: 60px; border: none; border-radius: 16px; font-size: 18px; font-weight: 800; margin-top: 14px; cursor: pointer; }
+        .fleet-btn.green { background: var(--green); color: #fff; }
+        .fleet-btn.blue { background: var(--navy); color: #fff; }
+        .fleet-btn:disabled { background: var(--line); color: #8A9099; cursor: not-allowed; }
+        .fleet-hint { text-align: center; font-size: 14px; color: var(--mut); font-weight: 700; margin-top: 8px; }
+        .fleet-info { margin-top: 12px; font-size: 15.5px; color: #26303D; line-height: 1.5; }
+        .fleet-done { margin-top: 14px; background: var(--green-bg); color: var(--green); border-radius: 14px; padding: 14px; font-weight: 800; font-size: 17px; text-align: center; }
         .fleet-msg { margin-top: 10px; font-size: 15px; font-weight: 700; }
+
+        .job-toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 140%); max-width: calc(100% - 28px); width: max-content; background: #15171A; color: #fff; font-size: 15px; font-weight: 700; padding: 14px 18px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); transition: transform .25s; z-index: 9000; text-align: center; overflow-wrap: anywhere; }
+        .job-toast.show { transform: translate(-50%, 0); }
+
+        @media (max-width: 360px) {
+            body { padding: 10px 10px 30px; }
+            .booking-card, .fleet-card { padding: 14px; }
+            .big-btn { font-size: 15.5px; }
+            .otp-code { font-size: 38px; letter-spacing: 8px; }
+            .top-title { font-size: 20px; }
+            .search-input { font-size: 16px; padding-left: 42px; }
+            .search-wrap .s-ic { left: 13px; }
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <div id="loadingScreen">
             <div class="loading-spinner"></div>
-            <p class="loading-text">Verifying authentication...</p>
+            <p class="loading-text">Checking your login…</p>
         </div>
 
         <div id="errorScreen">
             <div class="error-icon">🔐</div>
-            <p class="error-text" id="errorText">You must be logged in to access this page</p>
-            <button class="redirect-btn" onclick="window.location.href='delivery.html'">Go to Login</button>
+            <p class="error-text" id="errorText">You must be logged in to see this page</p>
+            <button class="redirect-btn" onclick="window.location.href='delivery.html'">Go to login</button>
         </div>
 
         <div id="dashboardScreen">
-            <div class="card">
-                <div class="dashboard-header">
-                    <h2>🚚 Delivery Dashboard</h2>
-                    <button class="logout-btn" onclick="handleLogout()">LOGOUT</button>
+            <div class="topbar">
+                <img class="brand-logo" src="icons/Icon-192.png" alt="Reperi">
+                <div class="top-text">
+                    <div class="top-title">My jobs</div>
+                    <div class="top-sub" id="partnerEmail"></div>
                 </div>
-
-                <div class="partner-info">
-                    <div class="email" id="partnerEmail"></div>
-
-                    <div class="info-row">
-                        <span class="info-label">Partner ID</span>
-                        <span class="info-value" id="partnerId">—</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Status</span>
-                        <span class="info-value" id="partnerStatus">—</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Rating</span>
-                        <span class="info-value" id="partnerRating">—</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Deliveries Completed</span>
-                        <span class="info-value" id="partnerDeliveries">—</span>
-                    </div>
-                    <div class="info-row">
-                        <span class="info-label">Partner Since</span>
-                        <span class="info-value" id="partnerSince">—</span>
-                    </div>
-                </div>
+                <button class="logout-btn" onclick="handleLogout()">Log out</button>
             </div>
 
+            <div class="stats">
+                <div class="stat"><b id="openJobsCount">—</b><span>Open jobs</span></div>
+                <div class="stat"><b id="partnerDeliveries">—</b><span>Completed</span></div>
+                <div class="stat"><b id="partnerRating">—</b><span>Rating</span></div>
+            </div>
+            <div class="partner-extra">Partner ID <span id="partnerId">—</span> · <span id="partnerStatus">—</span> · since <span id="partnerSince">—</span></div>
+
+            <div class="search-wrap">
+                <span class="s-ic">🔍</span>
+                <input id="jobSearch" class="search-input" type="text" inputmode="search" enterkeyhint="search"
+                       placeholder="Name, address, car, plate" autocomplete="off" autocapitalize="off"
+                       spellcheck="false" oninput="onJobSearch()">
+                <button class="search-clear" id="jobSearchClear" aria-label="Clear search" onclick="clearJobSearch()">✕</button>
+            </div>
+            <div class="list-meta" id="listMeta">Loading your jobs…</div>
+
             <div class="card" id="fleetCard" style="display:none">
-                <div class="section-title">Fleet Pickups</div>
+                <div class="section-title">Fleet pickups</div>
                 <div id="fleetContent"></div>
             </div>
 
             <div class="card">
-                <div class="section-title">Assigned Bookings</div>
+                <div class="section-title">Your jobs</div>
                 <div id="bookingsContent">
-                    <div style="text-align: center; padding: 40px; color: #999;">
+                    <div class="no-bookings">
                         <div class="loading-spinner"></div>
-                        <p style="margin-top: 15px;">Loading bookings...</p>
+                        <p style="margin-top: 14px;">Loading your jobs…</p>
                     </div>
                 </div>
             </div>
@@ -729,7 +372,12 @@
         const SUPABASE_URL = 'https://rmvxqjyoqfinbrpubsvp.supabase.co/';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtdnhxanlvcWZpbmJycHVic3ZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzQyNDcsImV4cCI6MjA5MjgxMDI0N30.NAxb2XnicLSaBoA4kpTFmmutT68Z2ksu-T-P_NUxy5E';
 
-        const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        // Stay logged in on this phone: the login is saved on the device and
+        // renewed automatically, so a partner only logs in once. (Same
+        // storage as the login page, so it carries over from there.)
+        const sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+        });
 
         // 'bookings' and 'claim_table' (claim_screen.dart's
         // paid doorstep pickup/garage/return claim) both have a real
@@ -866,19 +514,37 @@
             await checkAuthentication();
         });
 
-        async function checkAuthentication() {
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        // No internet for a moment is NOT a reason to log the partner out:
+        // the login is still saved on the phone, so wait and try again.
+        function showReconnecting(attempt) {
+            document.getElementById('errorScreen').style.display = 'none';
+            document.getElementById('dashboardScreen').style.display = 'none';
+            document.getElementById('loadingScreen').style.display = 'block';
+            const t = document.querySelector('#loadingScreen .loading-text');
+            if (t) t.textContent = attempt ? 'No internet — trying again…' : 'Checking your login…';
+        }
+
+        async function checkAuthentication(attempt = 0) {
+            let session = null;
             try {
-                const { data: { session } } = await sbClient.auth.getSession();
-
-                if (!session) {
-                    showErrorScreen('You must be logged in to access this page');
-                    return;
-                }
-
-                await showDashboard(session.user.email);
+                const { data, error } = await sbClient.auth.getSession();
+                if (error) throw error;
+                session = data.session;
             } catch (err) {
-                showErrorScreen(`Authentication error: ${err.message}`);
+                console.warn('Login check failed, retrying:', err && err.message);
+                showReconnecting(attempt + 1);
+                await sleep(Math.min(30000, 3000 * (attempt + 1)));
+                return checkAuthentication(attempt + 1);
             }
+
+            if (!session) {
+                showErrorScreen('Please log in once on this phone. You will stay logged in after that.');
+                return;
+            }
+
+            await showDashboard(session.user.email, attempt);
         }
 
         function showErrorScreen(message) {
@@ -888,7 +554,7 @@
             document.getElementById('errorText').textContent = message;
         }
 
-        async function showDashboard(email) {
+        async function showDashboard(email, attempt = 0) {
             try {
                 // delivery_partners.id is a plain SERIAL column, unrelated
                 // to the Supabase Auth user id, so the profile is looked
@@ -897,9 +563,15 @@
                     .from('delivery_partners')
                     .select('id, email, status, rating, total_deliveries_completed, created_at')
                     .eq('email', email)
-                    .single();
+                    .maybeSingle();
 
-                if (error || !partner) {
+                if (error) {
+                    // Server not reachable / weak signal — keep the login, try again.
+                    const e = new Error(error.message || 'Network error');
+                    e.retry = true;
+                    throw e;
+                }
+                if (!partner) {
                     throw new Error('No delivery partner profile found for this account.');
                 }
 
@@ -935,9 +607,32 @@
                     }, 15000);
                 }
             } catch (err) {
+                if (err && err.retry) {
+                    console.warn('Partner profile not loaded, retrying:', err.message);
+                    showReconnecting(attempt + 1);
+                    await sleep(Math.min(30000, 3000 * (attempt + 1)));
+                    return checkAuthentication(attempt + 1);
+                }
                 showErrorScreen(err.message);
             }
         }
+
+        // Phones pause web pages in the background. When the partner comes
+        // back to the app, renew the login first, then refresh the jobs.
+        document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState !== 'visible' || !currentPartnerId) return;
+            try { await sbClient.auth.getSession(); } catch (_) { /* offline: keep the saved login */ }
+            fetchAssignedBookings(currentPartnerId);
+        });
+
+        // Only a real log-out (the button, or the account being removed)
+        // ends the login — show the login screen in that case.
+        let loggingOut = false;
+        sbClient.auth.onAuthStateChange((event) => {
+            if (event === 'SIGNED_OUT' && !loggingOut) {
+                showErrorScreen('You were logged out. Please log in again.');
+            }
+        });
 
         // Pulls this partner's assigned rows from all three booking-type
         // tables (they're separate tables, not one shared one — see
@@ -1008,6 +703,8 @@
                     // own MARK AS DONE) — both flip to 'Ready for Pickup'
                     // once the garage finishes the work.
                     bookingStatus: r.booking_status || r.claim_status || null,
+                    // pollution_booking / inspection_booking keep theirs in 'status'.
+                    rowStatus: r.status || null,
                     garageName: r.admin?.username || null,
                     garageLat: r.admin?.latitude ?? null,
                     garageLng: r.admin?.longitude ?? null,
@@ -1031,6 +728,11 @@
                     // the row itself. See renderCustomerContactRow below.
                     customerName: r.customer_name || null,
                     customerPhone: r.customer_phone || null,
+                    // Car + number plate (filled from vehicles in attachVehicles).
+                    vehicleId: r.vehicle_id ?? null,
+                    carBrand: r.car_brand || r.vehicle_brand || null,
+                    carModel: r.car_model || r.vehicle_model || null,
+                    carNumber: r.car_number || r.vehicle_number || r.registration_number || null,
                     // Inspection visits (see renderInspectionVisitCard).
                     inspectionStage: r.inspection_stage || null,
                     inspectionPhotos: Array.isArray(r.inspection_photos) ? r.inspection_photos : [],
@@ -1044,20 +746,18 @@
                     ...normalize(claimRes.data, 'Claim Assistance', 'Claim Assistance', 'claim_table'),
                 ];
 
-                // Open trips with a picked time first, soonest slot on top;
-                // everything else newest first, as before.
-                const upcoming = (b) => b.slotStart && b.deliveryStage !== 'delivered';
-                all.sort((a, b) => {
-                    const ua = upcoming(a), ub = upcoming(b);
-                    if (ua && ub) return new Date(a.slotStart) - new Date(b.slotStart);
-                    if (ua !== ub) return ua ? -1 : 1;
-                    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-                });
+                await attachVehicles(all);
 
                 bookingsIndex = {};
                 all.forEach((b) => { bookingsIndex[keyFor(b)] = b; });
 
-                displayBookings(all);
+                // Finished jobs drop off the list; the newest booking is on top.
+                allOpenJobs = all
+                    .filter((b) => !isJobClosed(b))
+                    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+                noteFinishedJobs(allOpenJobs, all);
+                jobsLoaded = true;
+                renderJobList();
             } catch (err) {
                 bookingsContent.innerHTML = `
                     <div class="no-bookings">
@@ -1067,19 +767,233 @@
             }
         }
 
+        // ── Open jobs, search and car details ───────────────────────────
+        let allOpenJobs = [];
+        let jobsLoaded = false;
+        const vehicleCache = {}; // vehicles.id → { brand, model, number } (null = not readable)
+
+        // A job is finished (and hidden) when the app would call it
+        // finished: the vehicle is delivered, the inspection is completed,
+        // or its status is one of the app's "finished" words. A trip
+        // that is already under way stays until the partner taps the last
+        // button (so cash gets collected and the delivery is counted) —
+        // unless it was cancelled or rejected.
+        const FINISHED_WORDS = ['delivered', 'completed', 'complete', 'cancelled', 'canceled', 'rejected', 'closed', 'done'];
+        const isFinishedWord = (s) => FINISHED_WORDS.includes(String(s || '').trim().toLowerCase());
+        function isJobClosed(b) {
+            if (b.deliveryStage === 'delivered') return true;
+            if (b.inspectionStage === 'completed') return true;
+            const st = (b.sourceTable === 'pollution_booking' || b.sourceTable === 'inspection_booking')
+                ? b.rowStatus : b.bookingStatus;
+            if (!isFinishedWord(st)) return false;
+            if (/^(cancell?ed|rejected)$/i.test(String(st).trim())) return true;
+            const tripUnderWay = !!b.deliveryStage && b.deliveryStage !== 'booked';
+            return !tripUnderWay;
+        }
+
+        // Short note at the bottom of the screen (e.g. "Job finished").
+        let toastTimer = null;
+        function showToast(text) {
+            let el = document.getElementById('jobToast');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'jobToast';
+                el.className = 'job-toast';
+                document.body.appendChild(el);
+            }
+            el.textContent = text;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+        }
+
+        // Tell the partner when a job they had open has just finished and
+        // left the list, instead of the card silently disappearing.
+        let openJobKeys = null;
+        function noteFinishedJobs(nextOpen, everything) {
+            const nextKeys = new Set(nextOpen.map(keyFor));
+            if (openJobKeys) {
+                const gone = everything.filter((b) => openJobKeys.has(keyFor(b)) && !nextKeys.has(keyFor(b)));
+                if (gone.length === 1) showToast(`✔ ${gone[0].title} finished — removed from your list`);
+                else if (gone.length > 1) showToast(`✔ ${gone.length} jobs finished — removed from your list`);
+            }
+            openJobKeys = nextKeys;
+        }
+
+        // The booking rows only carry vehicle_id, so the cars are read in
+        // one go and cached. If this login isn't allowed to read vehicles,
+        // the car line simply stays hidden — nothing else changes.
+        async function attachVehicles(list) {
+            const missing = [...new Set(list.map((b) => b.vehicleId)
+                .filter((id) => id != null && !(String(id) in vehicleCache)))];
+            if (missing.length) {
+                try {
+                    const { data, error } = await sbClient.from('vehicles')
+                        .select('id, car_brand, car_model, car_number').in('id', missing);
+                    if (error) throw error;
+                    missing.forEach((id) => { vehicleCache[String(id)] = null; });
+                    (data || []).forEach((v) => {
+                        vehicleCache[String(v.id)] = { brand: v.car_brand, model: v.car_model, number: v.car_number };
+                    });
+                } catch (e) {
+                    console.warn('Car details not loaded:', e.message || e);
+                    missing.forEach((id) => { vehicleCache[String(id)] = null; });
+                }
+            }
+            list.forEach((b) => {
+                const v = b.vehicleId != null ? vehicleCache[String(b.vehicleId)] : null;
+                if (v) {
+                    b.carBrand = b.carBrand || v.brand || null;
+                    b.carModel = b.carModel || v.model || null;
+                    b.carNumber = b.carNumber || v.number || null;
+                }
+            });
+        }
+
+        // "Hyundai" + "Hyundai I10" → "Hyundai I10" (no doubled brand).
+        function carNameFor(b) {
+            const brand = String(b.carBrand || '').trim();
+            const model = String(b.carModel || '').trim();
+            if (brand && model && model.toLowerCase().startsWith(brand.toLowerCase())) return model;
+            return [brand, model].filter(Boolean).join(' ');
+        }
+
+        function carLineHtml(b) {
+            const name = carNameFor(b)
+                || (b.vehicleType ? [b.vehicleCondition, b.vehicleType].filter(Boolean).join(' ') : '');
+            const plate = b.carNumber ? fleetPlate(b.carNumber) : '';
+            if (!name && !plate) return '';
+            return `<div class="job-car">${name ? `<span>🚗 ${escapeHtml(name)}</span>` : ''}${plate
+                ? `<span class="plate"><i>IND</i><b>${escapeHtml(plate)}</b></span>` : ''}</div>`;
+        }
+
+        function jobTagFor(b) {
+            if (b.sourceTable === 'inspection_booking') return { cls: 't-insp', text: 'Vehicle health check' };
+            if (b.inspectionStage) return { cls: 't-insp', text: 'Inspection visit' };
+            if (b.sourceTable === 'pollution_booking') return { cls: 't-puc', text: 'PUC check' };
+            if (b.sourceTable === 'claim_table') return { cls: 't-claim', text: 'Insurance claim' };
+            return { cls: 't-pickup', text: String(b.pickupDrop || '').toLowerCase() === 'yes' ? 'Pickup & drop' : 'Service booking' };
+        }
+
+        // "Booked today, 9:12 AM" / "Booked yesterday, …" / "Booked 8 Dec, …"
+        function shortWhen(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            if (isNaN(d.getTime())) return '';
+            const now = new Date();
+            const yest = new Date(now); yest.setDate(now.getDate() - 1);
+            const t = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+            if (d.toDateString() === now.toDateString()) return `Booked today, ${t}`;
+            if (d.toDateString() === yest.toDateString()) return `Booked yesterday, ${t}`;
+            return `Booked ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${t}`;
+        }
+
+        function custHtml(b) {
+            return `<div class="job-cust">${escapeHtml(b.customerName || 'Customer')}${b.customerPhone
+                    ? ` <span class="job-phone">· ${escapeHtml(b.customerPhone)}</span>` : ''}</div>
+                <div class="job-addr">${b.pickupAddressName ? `<b>${escapeHtml(b.pickupAddressName)}:</b> ` : ''}${escapeHtml(b.pickupAddress || 'Address not given')}</div>`;
+        }
+
+        function priceRowHtml(b) {
+            if (!b.price && !b.isCod) return '';
+            return `<div class="job-price-row">${b.price ? `<span class="booking-price">${escapeHtml(String(b.price))}</span>` : '<span></span>'}${b.isCod
+                ? '<span class="cod-pill">💰 Collect payment</span>' : ''}</div>`;
+        }
+
+        // Two big buttons on every card: call the customer, open Google Maps.
+        function bigActionsHtml(b, target) {
+            const tel = b.customerPhone ? String(b.customerPhone).replace(/[^\d+]/g, '') : '';
+            const call = tel
+                ? `<a class="big-btn" href="tel:${escapeHtml(tel)}">📞 Call</a>`
+                : '<span class="big-btn off">📞 No phone</span>';
+            const navText = target && /garage/i.test(target.label || '') ? 'To garage' : 'Navigate';
+            const nav = target
+                ? `<a class="big-btn" href="${navigateUrl(target.lat, target.lng)}" target="_blank" rel="noopener">🧭 ${navText}</a>`
+                : '<span class="big-btn off">🧭 No location</span>';
+            return `<div class="big-actions">${call}${nav}</div>`;
+        }
+
+        const lc = (s) => String(s ?? '').toLowerCase();
+        const squash = (s) => lc(s).replace(/[^a-z0-9]/g, '');
+        // Every word typed must appear somewhere; "ka05nh", "KA 05 NH" and
+        // "ka-05-nh" all match the same plate.
+        function textMatches(parts, query) {
+            const q = lc(query).trim();
+            if (!q) return true;
+            const hay = lc(parts.filter((p) => p != null && p !== '').join(' '));
+            if (q.split(/\s+/).every((w) => hay.includes(w))) return true;
+            const qs = squash(q);
+            return qs.length >= 2 && squash(hay).includes(qs);
+        }
+
+        function jobMatches(b, q) {
+            return textMatches([b.title, b.typeLabel, jobTagFor(b).text, b.customerName, b.customerPhone,
+                b.pickupAddressName, b.pickupAddress, carNameFor(b), b.carNumber, b.vehicleType,
+                b.garageName, b.slotTime, b.price, b.id], q);
+        }
+
+        function fleetMatches(t, q) {
+            const g = fleetGarages[String(t.assigned_to_admin_id || '')];
+            return textMatches(['fleet pickup', t.company_name, t.username, t.vehicle_model, t.car_number,
+                g && g.username, g && g.address], q);
+        }
+
+        function currentQuery() {
+            const el = document.getElementById('jobSearch');
+            return el ? el.value : '';
+        }
+
+        function onJobSearch() {
+            const clearBtn = document.getElementById('jobSearchClear');
+            if (clearBtn) clearBtn.classList.toggle('show', !!currentQuery());
+            renderJobList();
+            renderFleetTrips();
+        }
+
+        function clearJobSearch() {
+            const el = document.getElementById('jobSearch');
+            el.value = '';
+            onJobSearch();
+            el.focus();
+        }
+
+        function renderJobList() {
+            if (!jobsLoaded) return;
+            const q = currentQuery().trim();
+            displayBookings(q ? allOpenJobs.filter((b) => jobMatches(b, q)) : allOpenJobs, q);
+            updateListMeta();
+        }
+
+        function updateListMeta() {
+            const q = currentQuery().trim();
+            const fleetOpen = fleetTrips.filter((t) => t.delivery_stage !== 'at_garage');
+            const total = allOpenJobs.length + fleetOpen.length;
+            const countEl = document.getElementById('openJobsCount');
+            if (countEl && jobsLoaded) countEl.textContent = total;
+            const meta = document.getElementById('listMeta');
+            if (!meta || !jobsLoaded) return;
+            if (q) {
+                const n = allOpenJobs.filter((b) => jobMatches(b, q)).length
+                    + fleetOpen.filter((t) => fleetMatches(t, q)).length;
+                meta.textContent = `${n} job${n === 1 ? '' : 's'} match "${q}"`;
+            } else {
+                meta.textContent = `${total} open job${total === 1 ? '' : 's'} · newest first · finished jobs are hidden`;
+            }
+        }
+
         function navigateUrl(lat, lng) {
             return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
         }
 
-        function displayBookings(bookings) {
+        function displayBookings(bookings, query = '') {
             const bookingsContent = document.getElementById('bookingsContent');
 
             if (!bookings.length) {
-                bookingsContent.innerHTML = `
-                    <div class="no-bookings">
-                        <p>No bookings assigned yet.</p>
-                    </div>
-                `;
+                bookingsContent.innerHTML = query
+                    ? `<div class="no-bookings"><b>No jobs match "${escapeHtml(query)}"</b>
+                           <p>Check the spelling, or search by name, area, car or number plate.</p></div>`
+                    : `<div class="no-bookings"><b>No open jobs right now</b>
+                           <p>New jobs show up here by themselves.</p></div>`;
                 return;
             }
 
@@ -1294,36 +1208,25 @@
         }
 
         function renderBookingCard(b) {
-            // Expert visits get their own blue tile.
+            // Expert visits get their own card.
             if (b.inspectionStage) return renderInspectionVisitCard(b);
-            const target = navigateTargetFor(b);
-            const navigateHtml = target
-                ? `<a class="navigate-btn" href="${navigateUrl(target.lat, target.lng)}" target="_blank" rel="noopener">🧭 ${escapeHtml(target.label)}</a>`
-                : `<span class="navigate-btn disabled">🧭 No location</span>`;
-
+            const tag = jobTagFor(b);
             return `
                 <div class="booking-card">
-                    <div class="booking-header">
-                        <div>
-                            <div class="booking-title">${escapeHtml(b.title)}</div>
-                            <div class="booking-type">${escapeHtml(b.typeLabel)}</div>
-                        </div>
-                        <div>
-                            ${b.price ? `<div class="booking-price">${escapeHtml(String(b.price))}</div>` : ''}
-                            ${b.isCod ? `<div class="cod-pill">💰 Collect payment</div>` : ''}
-                        </div>
+                    <div class="job-top">
+                        <span class="job-tag ${tag.cls}">${escapeHtml(tag.text)}</span>
+                        <span class="job-time">${escapeHtml(shortWhen(b.createdAt))}</span>
                     </div>
+                    <div class="booking-title">${escapeHtml(b.title)}</div>
+                    ${carLineHtml(b)}
                     ${renderSlotBanner(b)}
-                    <div class="booking-detail-row"><strong>Booked:</strong> ${escapeHtml(formatFullDateTime(b.createdAt))}</div>
-                    <div class="booking-detail-row"><strong>Status:</strong> ${escapeHtml(b.status)}</div>
-                    <div class="booking-detail-row"><strong>Pickup${b.pickupAddressName ? ` (${escapeHtml(b.pickupAddressName)})` : ''}:</strong> ${escapeHtml(b.pickupAddress || 'Not specified')}</div>
-                    ${renderInspectionDetails(b)}
-                    ${renderCustomerContactRow(b)}
-                    <div class="booking-footer">
-                        ${b.pickupDrop ? `<span class="pickupdrop-pill">Pickup &amp; Drop: ${escapeHtml(b.pickupDrop)}</span>` : '<span></span>'}
-                        ${navigateHtml}
-                    </div>
+                    ${custHtml(b)}
+                    ${b.garageName && hasGarageLeg(b)
+                        ? `<div class="job-addr">🏢 Garage: <b>${escapeHtml(b.garageName)}</b></div>` : ''}
+                    ${priceRowHtml(b)}
+                    ${bigActionsHtml(b, navigateTargetFor(b))}
                     ${renderStageBlock(b)}
+                    <div class="job-id">#${escapeHtml(String(b.id).slice(0, 8))}</div>
                 </div>
             `;
         }
@@ -1683,27 +1586,17 @@
 
             return `
                 <div class="booking-card insp-card">
-                    <div class="insp-tag">🔍 INSPECTION VISIT</div>
-                    <div class="booking-header">
-                        <div>
-                            <div class="booking-title">${escapeHtml(title)}</div>
-                            <div class="booking-type">Visit the customer — no pickup</div>
-                        </div>
-                        <div>
-                            ${b.price ? `<div class="booking-price">${escapeHtml(String(b.price))}</div>` : ''}
-                            ${b.isCod ? `<div class="cod-pill">💰 Collect payment</div>` : ''}
-                        </div>
+                    <div class="job-top">
+                        <span class="job-tag t-insp">🔍 ${escapeHtml(jobTagFor(b).text)}</span>
+                        <span class="job-time">${escapeHtml(shortWhen(b.createdAt))}</span>
                     </div>
+                    <div class="booking-title">${escapeHtml(title)}</div>
+                    <div class="booking-type">Visit the customer — no pickup</div>
+                    ${carLineHtml(b)}
                     ${renderSlotBanner(b)}
-                    <div class="booking-detail-row"><strong>Location${b.pickupAddressName ? ` (${escapeHtml(b.pickupAddressName)})` : ''}:</strong> ${escapeHtml(b.pickupAddress || 'Not specified')}</div>
-                    ${b.vehicleCondition ? `<div class="booking-detail-row"><strong>Vehicle:</strong> ${escapeHtml(b.vehicleCondition)} ${escapeHtml(b.vehicleType || '')}</div>` : ''}
-                    ${renderCustomerContactRow(b)}
-                    <div class="booking-footer">
-                        <span></span>
-                        ${hasLoc
-                            ? `<a class="navigate-btn" href="${navigateUrl(b.pickupLat, b.pickupLng)}" target="_blank" rel="noopener">🧭 Navigate</a>`
-                            : `<span class="navigate-btn disabled">🧭 No location</span>`}
-                    </div>
+                    ${custHtml(b)}
+                    ${priceRowHtml(b)}
+                    ${bigActionsHtml(b, hasLoc ? { lat: b.pickupLat, lng: b.pickupLng, label: 'Navigate' } : null)}
                     <div class="insp-steps">${bars}</div>
                     <div class="insp-step-labels">${labels}</div>
                     ${photos.length || canPhoto ? `
@@ -1712,6 +1605,7 @@
                     ${stage === 'analyzing' || stage === 'completed'
                         ? `<div data-obd-slot="${escapeHtml(key)}">${renderObdEntry(key)}</div>` : ''}
                     ${action}
+                    <div class="job-id">#${escapeHtml(String(b.id).slice(0, 8))}</div>
                 </div>
             `;
         }
@@ -2174,16 +2068,24 @@
             }
         }
 
+        let openFleetIds = null;
         function renderFleetTrips() {
             const card = document.getElementById('fleetCard');
             const box = document.getElementById('fleetContent');
             if (!card || !box) return;
-            // Open trips first, then the 5 most recent finished ones.
+            // Open trips only — a car dropped at the garage is a finished trip.
+            const q = currentQuery().trim();
             const open = fleetTrips.filter((t) => t.delivery_stage !== 'at_garage');
-            const done = fleetTrips.filter((t) => t.delivery_stage === 'at_garage').slice(0, 5);
-            const list = [...open, ...done];
+            const list = q ? open.filter((t) => fleetMatches(t, q)) : open;
+            const nowOpen = new Set(open.map((t) => String(t.id)));
+            if (openFleetIds) {
+                const gone = fleetTrips.filter((t) => openFleetIds.has(String(t.id)) && !nowOpen.has(String(t.id)));
+                if (gone.length) showToast(`✔ ${gone.length === 1 ? 'Fleet car' : gone.length + ' fleet cars'} dropped at the garage — removed from your list`);
+            }
+            openFleetIds = nowOpen;
             card.style.display = list.length ? '' : 'none';
             box.innerHTML = list.map(fleetCardHtml).join('');
+            updateListMeta();
         }
 
         function fleetCardHtml(t) {
@@ -2296,6 +2198,10 @@
         }
 
         async function handleLogout() {
+            // The partner stays logged in on this phone until they choose to
+            // log out — ask first so a stray tap doesn't log them out.
+            if (!confirm('Log out of this phone?\n\nYou will need your email and password to log in again.')) return;
+            loggingOut = true;
             oneSignalLogout();
             await sbClient.auth.signOut();
             window.location.href = 'delivery.html';
