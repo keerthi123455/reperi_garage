@@ -46,7 +46,7 @@ export interface AnalyseInput {
 
 const SYSTEM = `You are the senior diagnostic technician at REPERI, a doorstep car-care company in Bengaluru, India. A Reperi expert visited a customer's car, plugged in a generic OBD-II scanner (usually a KONNWEI KW310, which reads the ENGINE ECU ONLY) and photographed its screens. You also get what the customer says is wrong with the car.
 
-Write the "Reperi Scan — Vehicle OBD-II Health Report" by calling the write_obd_report tool. The customer and the garage both read it.
+Write the "Reperi Scan — Vehicle OBD-II Health Report" by calling the write_obd_report tool. The customer and the garage both read it. Always answer with exactly one write_obd_report tool call and nothing else — never reply in plain text.
 
 READ THE PHOTOS CAREFULLY
 - Transcribe values exactly as shown (codes, monitor status, live data, Mode 6 values, VIN, calibration ID). If a digit is unclear, add "(as read)". Never invent a reading that is not visible. Leave a list empty if that screen wasn't photographed.
@@ -202,16 +202,22 @@ export async function analyse(input: AnalyseInput): Promise<ObdReport> {
     text: [
       `Vehicle on the booking: ${input.vehicleHint || "not given"}`,
       `What the customer says is wrong: ${input.complaint || "No specific complaint - routine check."}`,
-      "Write the report with the write_obd_report tool.",
+      "Write the report now by calling the write_obd_report tool (one call, no plain-text reply).",
     ].join("\n"),
   });
 
+  // tool_choice is "auto", not forced: newer models (Claude Sonnet 5.5,
+  // Opus 5.5, Fable 5.x) reject { type: "tool" } / { type: "any" } with a
+  // 400 "not supported for this model". The prompt tells the model to call
+  // the tool, and a reply without the tool call is retried below.
+  // max_tokens is 16000 because Sonnet 5.5 thinks by default and thinking
+  // counts toward the limit — 8000 could cut the report off.
   const body = JSON.stringify({
     model: input.model,
-    max_tokens: 8000,
+    max_tokens: 16000,
     system: SYSTEM,
     tools: [TOOL],
-    tool_choice: { type: "tool", name: TOOL.name },
+    tool_choice: { type: "auto" },
     messages: [{ role: "user", content }],
   });
 
@@ -226,8 +232,14 @@ export async function analyse(input: AnalyseInput): Promise<ObdReport> {
     const json = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (res.ok && json) {
       const block = arr(json.content).find((b: Record<string, unknown>) => b?.type === "tool_use" && b?.name === TOOL.name);
-      if (!block) throw new Error("The AI didn't return a report. Please try again.");
-      return normalizeReport((block as { input: Record<string, unknown> }).input ?? {});
+      if (block) return normalizeReport((block as { input: Record<string, unknown> }).input ?? {});
+      // No tool call: either it ran out of room (won't fix itself) or it
+      // answered in plain text (rare with "auto") — try again.
+      if (json.stop_reason === "max_tokens") {
+        throw new Error("The AI ran out of space writing the report. Please try again with fewer photos.");
+      }
+      lastErr = `no report returned (stop_reason: ${String(json.stop_reason ?? "unknown")})`;
+      continue;
     }
     lastErr = `${res.status} ${JSON.stringify((json as { error?: unknown } | null)?.error ?? json ?? "").slice(0, 300)}`;
     // Busy / rate limited → wait and retry. Anything else won't fix itself.

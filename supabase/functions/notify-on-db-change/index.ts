@@ -352,18 +352,34 @@ Deno.serve(async (req) => {
             `Your ${who} suggests: ${title}${price ? ` (${price})` : ""}. Open your vehicle dashboard to approve or reject.`,
             data,
           );
-        } else if (type === "UPDATE" && status !== was) {
+        } else if (type === "UPDATE") {
           const customer = String(record.customer_name ?? "The customer");
-          if (status === "Rejected") {
+          // Pay at delivery (supabase/addon_cod.sql): payment_method 'cod'.
+          const cod = String(record.payment_method ?? "") === "cod";
+          const becameCod = cod && String(old_record?.payment_method ?? "") !== "cod";
+          if (status !== was && status === "Rejected") {
             const reason = String(record.reject_reason ?? "").trim();
             await tellTeam(
               "Add-on rejected",
               `${customer} rejected "${title}"${reason ? `: ${reason}` : "."}`,
             );
-          } else if (status === "Paid") {
+          } else if (status !== was && status === "Paid" && cod && record.collected_via && record.user_id) {
+            // Collected by cash / UPI when the vehicle was handed back.
+            await sendPush(
+              `customer_${record.user_id}`,
+              "Add-on paid",
+              `Payment received for "${title}"${price ? ` (${price})` : ""}. It's on your bill. Thank you!`,
+              data,
+            );
+          } else if (status !== was && status === "Paid") {
             await tellTeam(
               "Add-on approved & paid",
               `${customer} approved and paid ${price || "for"} "${title}". Go ahead with the work.`,
+            );
+          } else if (status === "Approved" && becameCod) {
+            await tellTeam(
+              "Add-on approved · pay at delivery",
+              `${customer} approved "${title}"${price ? ` (${price})` : ""} and will pay at delivery. Go ahead with the work and collect it when the vehicle is handed back.`,
             );
           }
         }
@@ -587,6 +603,33 @@ Deno.serve(async (req) => {
           ));
         }
         await Promise.all(jobs);
+        break;
+      }
+
+      // ── PUC certificate uploaded (pollution_booking UPDATE) ──
+      // The delivery partner uploads it on the delivery dashboard
+      // (delivery_puc_certificate in supabase/puc_certificate.sql). Other
+      // pollution_booking changes send nothing here, same as before.
+      case "pollution_booking": {
+        const path = String(record.certificate_path ?? "");
+        const oldPath = String(old_record?.certificate_path ?? "");
+        if (type === "UPDATE" && path && path !== oldPath && record.user_id) {
+          const tillRaw = String(record.certificate_valid_till ?? "");
+          const till = /^\d{4}-\d{2}-\d{2}/.test(tillRaw)
+            ? new Date(`${tillRaw.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              timeZone: "UTC",
+            })
+            : "";
+          await sendPush(
+            `customer_${record.user_id}`,
+            oldPath ? "Your PUC certificate was updated" : "Your PUC certificate is ready",
+            `Open My bookings to view or download it.${till ? ` Valid till ${till}.` : ""}`,
+            { type: "puc_certificate", bookingId: record.id, table: "pollution_booking" },
+          );
+        }
         break;
       }
 

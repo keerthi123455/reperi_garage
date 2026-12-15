@@ -85,3 +85,61 @@ entrypoint = "./functions/one-wash/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/obd-report/index.ts"
+
+# ── Downloaded from the live project on 15 Dec 2026 ─────────────────────
+# Garage / fleet / customer login helpers. Called before anyone is logged
+# in (the app always sends at least the anon key); they check passwords —
+# and, for the reset ones, the caller's session — themselves.
+[functions.admin-login]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/admin-login/index.ts"
+
+[functions.admin-reset-password]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/admin-reset-password/index.ts"
+
+[functions.admin-verify-identity]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/admin-verify-identity/index.ts"
+
+[functions.customer-verify-email]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/customer-verify-email/index.ts"
+
+[functions.fleet-login]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/fleet-login/index.ts"
+
+[functions.fleet-reset-password]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/fleet-reset-password/index.ts"
+
+[functions.fleet-verify-identity]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/fleet-verify-identity/index.ts"
+
+# Profile → Delete account. Needs the customer's own login.
+[functions.delete-account]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/delete-account/index.ts"
+
+# WhatsApp (Meta) webhook. Meta can't send a Supabase login token — the
+# function checks Meta's x-hub-signature-256 itself. Must stay off.
+[functions.whatsapp-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/whatsapp-webhook/index.ts"
+
+# Old OTP generator (not called by the app or website). Kept as it is live.
+[functions.smooth-responder]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/smooth-responder/generate-otp.ts"

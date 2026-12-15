@@ -190,6 +190,25 @@
         .insp-action:disabled { opacity: .45; cursor: not-allowed; }
         .insp-note { text-align: center; font-size: 14px; color: var(--mut); margin-top: 8px; }
         .insp-done { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--green-bg); color: var(--green); font-weight: 800; text-align: center; }
+        /* Add-ons the customer chose to pay at delivery (service jobs) */
+        .cod-addons { margin-top: 16px; padding: 14px; border-radius: 16px; border: 2px solid #B4520C; background: #FFF4EC; }
+        .cod-addons-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; font-weight: 900; color: #B4520C; letter-spacing: .4px; }
+        .cod-addons-amt { font-size: 22px; }
+        .cod-addons-names { margin-top: 6px; font-size: 14px; color: var(--text); line-height: 1.4; }
+        .cod-addons-btn { display: block; width: 100%; min-height: 60px; margin-top: 12px; border: 0; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: 900; cursor: pointer; color: #fff; background: #B4520C; font-family: inherit; }
+        .cod-addons-btn:disabled { opacity: .55; }
+        /* PUC certificate box (pollution jobs) */
+        .puc-cert { margin-top: 16px; padding: 14px; border-radius: 16px; border: 2px solid var(--green); background: #F6FBF8; }
+        .puc-cert-h { font-size: 15px; font-weight: 900; color: var(--green); letter-spacing: .4px; }
+        .puc-cert-ok { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--green-bg); color: var(--green); font-weight: 800; font-size: 15px; text-align: center; }
+        .puc-cert-date { display: block; margin-top: 12px; font-size: 14px; font-weight: 800; color: var(--text); }
+        .puc-cert-date input { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 52px; padding: 10px 12px; border: 2px solid var(--line2); border-radius: 12px; font-size: 17px; font-family: inherit; background: #fff; color: var(--text); }
+        .puc-cert-btn { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; min-height: 60px; margin-top: 12px; border: 0; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: 900; cursor: pointer; color: #fff; background: var(--green); text-align: center; font-family: inherit; }
+        .puc-cert-btn.ghost { background: #fff; color: var(--navy); border: 2px solid var(--navy); min-height: 54px; font-size: 16px; }
+        .puc-cert-btn input { display: none; }
+        .puc-cert-row { display: flex; gap: 10px; }
+        .puc-cert-row .puc-cert-btn { flex: 1; }
+        .puc-cert-btn.busy { opacity: .55; pointer-events: none; }
 
         /* ── OBD Report (inspection visits) ── */
         .obd-btn { width: 100%; min-height: 58px; margin-top: 14px; border: 0; border-radius: 16px; padding: 12px; font-size: 18px; font-weight: 900; letter-spacing: .3px; cursor: pointer; background: var(--yellow); color: #022B57; font-family: inherit; }
@@ -737,6 +756,10 @@
                     inspectionStage: r.inspection_stage || null,
                     inspectionPhotos: Array.isArray(r.inspection_photos) ? r.inspection_photos : [],
                     inspectionCompletedAt: r.inspection_completed_at || null,
+                    // PUC certificate (pollution_booking only — see renderPucCertBlock).
+                    certificatePath: r.certificate_path || null,
+                    certificateValidTill: r.certificate_valid_till || null,
+                    certificateUploadedAt: r.certificate_uploaded_at || null,
                 }));
 
                 const all = [
@@ -747,13 +770,15 @@
                 ];
 
                 await attachVehicles(all);
+                await loadCodAddons(all);
 
                 bookingsIndex = {};
                 all.forEach((b) => { bookingsIndex[keyFor(b)] = b; });
 
                 // Finished jobs drop off the list; the newest booking is on top.
+                // A job with add-on money still to collect stays until it's collected.
                 allOpenJobs = all
-                    .filter((b) => !isJobClosed(b))
+                    .filter((b) => !isJobClosed(b) || codDueFor(b))
                     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
                 noteFinishedJobs(allOpenJobs, all);
                 jobsLoaded = true;
@@ -1225,6 +1250,8 @@
                         ? `<div class="job-addr">🏢 Garage: <b>${escapeHtml(b.garageName)}</b></div>` : ''}
                     ${priceRowHtml(b)}
                     ${bigActionsHtml(b, navigateTargetFor(b))}
+                    ${b.sourceTable === 'pollution_booking' ? renderPucCertBlock(b) : ''}
+                    ${renderCodAddonsBlock(b)}
                     ${renderStageBlock(b)}
                     <div class="job-id">#${escapeHtml(String(b.id).slice(0, 8))}</div>
                 </div>
@@ -1689,6 +1716,153 @@
                 alert('Photo upload failed: ' + (e.message || e));
             }
             await fetchAssignedBookings(currentPartnerId);
+        }
+
+        // ── Add-ons to collect (pay at delivery) ───────────────────────
+        // The customer approved extra work and chose to pay when the car is
+        // handed back. cod_addons_due / record_addon_collection are in
+        // supabase/addon_cod.sql; collecting marks them Paid and puts them
+        // on the bill.
+        let codAddons = {}; // bookings.id → { amount, items, names }
+
+        async function loadCodAddons(all) {
+            codAddons = {};
+            const ids = all.filter((b) => b.sourceTable === 'bookings').map((b) => String(b.id));
+            if (!ids.length) return;
+            try {
+                const { data, error } = await sbClient.rpc('cod_addons_due', { p_booking_ids: ids });
+                if (error) throw error;
+                (data || []).forEach((r) => { if (r.amount > 0) codAddons[String(r.booking_id)] = r; });
+            } catch (err) {
+                // Not set up yet / offline — the rest of the card still works.
+                console.warn('Could not load add-ons to collect:', err.message || err);
+            }
+        }
+
+        function codDueFor(b) {
+            return b.sourceTable === 'bookings' ? codAddons[String(b.id)] || null : null;
+        }
+
+        function renderCodAddonsBlock(b) {
+            const due = codDueFor(b);
+            if (!due) return '';
+            const amt = '₹' + Number(due.amount).toLocaleString('en-IN');
+            return `
+                <div class="cod-addons">
+                    <div class="cod-addons-h"><span>💵 ADD-ONS TO COLLECT</span><span class="cod-addons-amt">${escapeHtml(amt)}</span></div>
+                    <div class="cod-addons-names">${escapeHtml(due.names || '')}</div>
+                    <div class="insp-note" style="text-align:left">The customer chose to pay for ${due.items > 1 ? 'these' : 'this'} when the car is handed back.</div>
+                    <button class="cod-addons-btn" onclick="collectCodAddons('${escapeHtml(keyFor(b))}', this)">COLLECT ${escapeHtml(amt)} · UPI OR CASH</button>
+                </div>`;
+        }
+
+        async function collectCodAddons(key, btn) {
+            const b = bookingsIndex[key];
+            const due = b && codDueFor(b);
+            if (!due) return;
+            const method = await collectPayment('₹' + Number(due.amount).toLocaleString('en-IN'));
+            if (!method) return;
+            if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+            try {
+                const { error } = await sbClient.rpc('record_addon_collection', { p_booking_id: String(b.id), p_method: method });
+                if (error) throw error;
+            } catch (e) {
+                alert('Could not save the add-on payment: ' + (e.message || e));
+            }
+            await fetchAssignedBookings(currentPartnerId);
+        }
+
+        // ── PUC certificate (pollution jobs) ───────────────────────────
+        // The partner uploads the customer's pollution certificate (photo or
+        // PDF) with its valid-till date. It goes to the private
+        // 'puc-certificates' folder, then delivery_puc_certificate saves it
+        // on the booking (supabase/puc_certificate.sql) — the customer sees
+        // it on the PUC booking in the app and gets a push.
+        function pucDateText(d) {
+            if (!d) return '';
+            const x = new Date(String(d).slice(0, 10) + 'T00:00:00');
+            return isNaN(x) ? '' : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function renderPucCertBlock(b) {
+            const key = escapeHtml(keyFor(b));
+            const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, this phone's date
+            const till = b.certificateValidTill ? String(b.certificateValidTill).slice(0, 10) : '';
+            const has = !!b.certificatePath;
+            const dateBox = `
+                <label class="puc-cert-date">Valid till (from the certificate)
+                    <input type="date" min="${today}" value="${escapeHtml(till)}">
+                </label>`;
+            if (has) {
+                return `
+                    <div class="puc-cert">
+                        <div class="puc-cert-h">📄 PUC CERTIFICATE</div>
+                        <div class="puc-cert-ok">✔ Sent to customer${till ? ` · valid till ${escapeHtml(pucDateText(till))}` : ''}</div>
+                        <div class="puc-cert-row">
+                            <button class="puc-cert-btn ghost" onclick="viewPucCert('${key}')">👁 VIEW</button>
+                            <label class="puc-cert-btn ghost">🔄 REPLACE
+                                <input type="file" accept="image/*,application/pdf" onchange="uploadPucCert('${key}', this)">
+                            </label>
+                        </div>
+                        <details style="margin-top:8px"><summary style="font-size:13.5px;color:var(--mut);cursor:pointer">Change the valid-till date</summary>${dateBox}
+                            <div class="insp-note">Then tap REPLACE and pick the certificate again.</div></details>
+                    </div>`;
+            }
+            return `
+                <div class="puc-cert">
+                    <div class="puc-cert-h">📄 PUC CERTIFICATE</div>
+                    ${dateBox}
+                    <label class="puc-cert-btn">📤 UPLOAD CERTIFICATE
+                        <input type="file" accept="image/*,application/pdf" onchange="uploadPucCert('${key}', this)">
+                    </label>
+                    <div class="insp-note">Photo or PDF. The customer gets it in the app right away.</div>
+                </div>`;
+        }
+
+        async function uploadPucCert(key, input) {
+            const b = bookingsIndex[key];
+            const file = input.files && input.files[0];
+            if (!b || !file) return;
+            const box = input.closest('.puc-cert');
+            const dateEl = box && box.querySelector('input[type="date"]');
+            const till = dateEl && dateEl.value ? dateEl.value : null;
+            if (!till && !confirm('No valid-till date entered. Upload the certificate anyway?')) { input.value = ''; return; }
+
+            const label = input.parentElement;
+            label.classList.add('busy');
+            label.firstChild.textContent = 'Uploading… ';
+            try {
+                const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+                let blob, ext, type;
+                if (isPdf) {
+                    if (file.size > 10 * 1024 * 1024) throw new Error('That PDF is too big (max 10 MB). Take a photo of it instead.');
+                    blob = file; ext = 'pdf'; type = 'application/pdf';
+                } else {
+                    blob = await inspImageToJpeg(file, 2200); // bigger than inspection photos: the text must stay readable
+                    ext = 'jpg'; type = 'image/jpeg';
+                }
+                const rand = Math.random().toString(36).slice(2, 10);
+                const path = `${b.id}/${Date.now()}-${rand}.${ext}`;
+                const up = await sbClient.storage.from('puc-certificates').upload(path, blob, { contentType: type });
+                if (up.error) throw up.error;
+                const { error } = await sbClient.rpc('delivery_puc_certificate', {
+                    p_id: String(b.id), p_path: path, p_valid_till: till,
+                });
+                if (error) throw error;
+                alert('✔ Certificate sent to the customer.');
+            } catch (e) {
+                alert('Certificate upload failed: ' + (e.message || e));
+            }
+            input.value = '';
+            await fetchAssignedBookings(currentPartnerId);
+        }
+
+        async function viewPucCert(key) {
+            const b = bookingsIndex[key];
+            if (!b || !b.certificatePath) return;
+            const { data, error } = await sbClient.storage.from('puc-certificates').createSignedUrl(b.certificatePath, 600);
+            if (error || !data) { alert("Couldn't open the certificate. Please try again."); return; }
+            window.open(data.signedUrl, '_blank');
         }
 
         async function removeInspPhoto(key, path) {

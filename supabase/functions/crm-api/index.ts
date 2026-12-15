@@ -40,6 +40,7 @@
 
 import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
 import { cleanLines, isInvoiceTable, issueInvoice } from "../_shared/invoice.ts";
+import nodemailer from "npm:nodemailer@6.10.1";
 
 const cors: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -1143,14 +1144,14 @@ async function fleetMarkCollected(client: SupabaseClient, body: Row, user: User)
 
 // ── Home content CMS (home_content.sql) ─────────────────────────────
 // List, toggle, update and image upload. Every write requires a 6-digit
-// OTP sent to admin@trustkon.com via Supabase Auth email, same channel
-// as the signup / password-reset emails the app sends today.
+// OTP emailed to admin@trustkon.com through the same SMTP account
+// (Resend) as the app's signup / login emails — see sendAdminCodeEmail().
 
 const ADMIN_EMAIL = "admin@trustkon.com";
 const CMS_BUCKET = "home-content";
 
 function newOtpCode(): string {
-  const n = Math.floor(100000 + Math.random() * 900000);
+  const n = 100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
   return String(n);
 }
 
@@ -1162,57 +1163,80 @@ async function contentList(client: SupabaseClient) {
   return { items: data ?? [] };
 }
 
-/** CRM clicks "Send code" → generate 6-digit code, store with expiry,
- * email it to admin@trustkon.com. The email is sent through the same
- * Supabase Auth email channel the app's signup / password-reset emails
- * use — same from-address, same provider, same template style. */
+/** Emails the 6-digit code to admin@trustkon.com. Uses the SMTP account
+ * your Supabase Auth emails use (Resend), from the Edge Function secrets
+ * SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM — the same
+ * ones the one-wash function uses. (Asking Supabase Auth to send it
+ * doesn't work: that email carries Auth's own login code, not this one.) */
+async function sendAdminCodeEmail(code: string): Promise<void> {
+  const host = Deno.env.get("SMTP_HOST") ?? "";
+  const user = Deno.env.get("SMTP_USER") ?? "";
+  const pass = Deno.env.get("SMTP_PASS") ?? "";
+  if (!host || !user || !pass) {
+    throw new HttpError(500, "email_not_configured",
+      "Email isn't set up for the CRM: add SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM in Edge Function secrets.");
+  }
+  let port = Number(Deno.env.get("SMTP_PORT") ?? "465");
+  if (!Number.isInteger(port) || port <= 0 || port === 25 || port === 587) port = 465; // 25/587 blocked here
+  const from = Deno.env.get("SMTP_FROM") || user;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:460px;margin:0 auto;padding:24px;
+      background:#151515;border:1px solid #3a3220;border-radius:14px;color:#e8e8e8">
+    <div style="font-size:13px;letter-spacing:4px;font-weight:bold;color:#D4A017">REPERI CONTROL ROOM</div>
+    <p style="font-size:15px;line-height:22px;margin:18px 0 10px">Your code to approve a change in the CRM:</p>
+    <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:bold;letter-spacing:10px;
+        color:#fff;text-align:center;padding:14px;border:2px dashed #D4A017;border-radius:12px;background:#1d1a12">${code}</div>
+    <p style="font-size:13px;line-height:20px;color:#9a9a9a;margin:14px 0 0">Works for 10 minutes.
+      If you didn't ask for this, someone with a CRM login is trying to change the app — ignore it.</p>
+  </div>`;
+  const text = `REPERI CONTROL ROOM\n\nYour code to approve a change in the CRM: ${code}\n\nWorks for 10 minutes. If you didn't ask for this, ignore it.`;
+  try {
+    const transporter = nodemailer.createTransport({
+      host, port, secure: port === 465, auth: { user, pass },
+      connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 20_000,
+    });
+    await transporter.sendMail({ from, to: ADMIN_EMAIL, subject: `${code} — REPERI CRM approval code`, html, text });
+  } catch (e) {
+    throw new HttpError(502, "email_failed", `Couldn't email the code: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** CRM "Send code" → new 6-digit code, valid 10 minutes, emailed to
+ * admin@trustkon.com. */
 async function contentOtpSend(client: SupabaseClient, user: User) {
   if (String(user.email ?? "").toLowerCase() !== ADMIN_EMAIL) {
-    throw new HttpError(403, "forbidden", "Only admin@trustkon.com can request this code.");
+    // 400, not 403: the CRM page signs you out on 401/403.
+    throw new HttpError(400, "admin_only", "Only admin@trustkon.com can approve changes. Sign in with that account to save.");
   }
   const code = newOtpCode();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(); // 10 min
-  const { error } = await client.from("home_content_otp").insert({
+  const { data: row, error } = await client.from("home_content_otp").insert({
     email: ADMIN_EMAIL, code, expires_at: expiresAt,
-  });
+  }).select("id").single();
   if (error) throw error;
-  // Send via Supabase Auth (reuses the project's email configuration).
-  const authUrl = Deno.env.get("SUPABASE_URL");
-  const svcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (authUrl && svcKey) {
-    try {
-      await fetch(`${authUrl}/auth/v1/otp`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": svcKey,
-          "Authorization": `Bearer ${svcKey}`,
-        },
-        body: JSON.stringify({
-          email: ADMIN_EMAIL,
-          create_user: false,
-          data: { home_cms_code: code },
-        }),
-      });
-    } catch (e) {
-      console.warn("CMS OTP email send failed:", e);
-    }
+  try {
+    await sendAdminCodeEmail(code);
+  } catch (e) {
+    await client.from("home_content_otp").delete().eq("id", row.id); // never leave a code nobody received
+    throw e;
   }
-  // Returning the code in dev is a security hole; return only acknowledgement.
   return { ok: true, expires_at: expiresAt };
 }
 
-/** Checks a submitted 6-digit code. Marks it used so it can't be replayed. */
+/** Checks a submitted 6-digit code. A code works for every save in its
+ * 10 minutes (an image + name edit is two saves), so it isn't burned on
+ * first use. Wrong code → 400: the CRM page signs you out on 401/403. */
 async function requireOtp(client: SupabaseClient, body: Row): Promise<void> {
   const code = String(body.otp ?? "").trim();
   if (!/^\d{6}$/.test(code)) throw new HttpError(400, "bad_otp", "Enter the 6-digit code.");
   const { data, error } = await client.from("home_content_otp")
-    .select("id,expires_at,used_at").eq("email", ADMIN_EMAIL).eq("code", code)
-    .is("used_at", null).gt("expires_at", new Date().toISOString())
+    .select("id,used_at").eq("email", ADMIN_EMAIL).eq("code", code)
+    .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw error;
-  if (!data) throw new HttpError(401, "bad_otp", "The code is wrong, used, or expired. Send a new one.");
-  await client.from("home_content_otp").update({ used_at: new Date().toISOString() }).eq("id", data.id);
+  if (!data) throw new HttpError(400, "bad_otp", "That code is wrong or has expired. Tap Resend code and use the newest email.");
+  if (!data.used_at) {
+    await client.from("home_content_otp").update({ used_at: new Date().toISOString() }).eq("id", data.id);
+  }
 }
 
 /** Toggle a tile between live and offline. OTP required. */

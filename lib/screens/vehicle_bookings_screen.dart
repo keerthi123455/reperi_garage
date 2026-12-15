@@ -26,6 +26,7 @@ import '../widgets/bill_download_button.dart';
 import 'booking_tracking_screen.dart';
 import '../constants/vehicle_catalog.dart';
 import '../widgets/vehicle_form_sheet.dart';
+import '../widgets/puc_certificate_box.dart';
 
 class VehicleBookingsScreen extends StatefulWidget {
   final String vehicleId;
@@ -2861,6 +2862,15 @@ class _VehicleBookingsScreenState extends State<VehicleBookingsScreen> {
             bookingType: bookingType,
             title: title,
             price: price,
+          ),
+        // PUC certificate (View / Download) — uploaded by the delivery
+        // partner on the delivery dashboard. Stays after the job is done.
+        if (table == 'pollution_booking')
+          PucCertificateBox(
+            key: ValueKey('puc-cert-${booking['id']}-${booking['certificate_path']}'),
+            booking: booking,
+            finished: finished,
+            plate: _carNumber,
           ),
         BillDownloadButton(
           key: ValueKey('bill-$table-${booking['id']}-$status-${booking['delivery_stage']}-${booking['inspection_stage']}'),

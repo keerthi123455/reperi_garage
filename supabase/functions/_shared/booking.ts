@@ -779,57 +779,118 @@ export async function createIntent(
 }
 
 // ── Add-on services ────────────────────────────────────────────────────
-// The garage asks for extra work on a booking (addon_services row,
-// status Requested). The customer approves → this makes a checkout for the
-// price the garage set (from the DB, never from the app).
+// The garage / washer asks for extra work on a booking (addon_services row,
+// status Requested). The customer approves one add-on or all of the open
+// ones on a booking, and either
+//  • pays online now  → createAddonIntent: one checkout for the total of the
+//    prices the team set (read from the DB, never from the app), or
+//  • pays at delivery → chooseAddonCod: status Approved + payment_method
+//    'cod'; collected with the booking (see supabase/addon_cod.sql).
 
+type AddonRow = Record<string, unknown>;
+
+/** The customer's open add-ons for [raw] (one id or a list of ids), all on
+ *  the same booking, in the order they were sent. */
+async function openAddons(db: SupabaseClient, user: User, raw: unknown): Promise<AddonRow[]> {
+  const sent = (Array.isArray(raw) ? raw : [raw]).map((v) => (typeof v === "string" ? v.trim() : ""));
+  const ids = [...new Set(sent)];
+  if (!ids.length || ids.length > 20 || ids.some((id) => !UUID_RE.test(id))) {
+    throw new ApiError("invalid_request", "That add-on couldn't be found.");
+  }
+
+  const { data, error } = await db
+    .from("addon_services")
+    .select("*")
+    .in("id", ids)
+    .eq("user_id", user.id);
+  if (error) throw error;
+  const rows = (data ?? []) as AddonRow[];
+  if (rows.length !== ids.length) throw new ApiError("not_found", "That add-on couldn't be found.", 404);
+
+  for (const a of rows) {
+    const name = String(a.package_name ?? "This add-on");
+    if (a.status === "Paid") throw new ApiError("addon_paid", `${name} is already paid.`);
+    if (a.status !== "Requested" && a.status !== "Approved") {
+      throw new ApiError("addon_closed", `${name} is no longer open.`);
+    }
+    const price = Number(a.price);
+    if (!Number.isInteger(price) || price <= 0) throw new ApiError("addon_closed", `${name} has no valid price.`);
+  }
+  if (new Set(rows.map((a) => String(a.booking_id))).size > 1) {
+    throw new ApiError("invalid_request", "Add-ons from different bookings have to be paid separately.");
+  }
+  return ids.map((id) => rows.find((r) => String(r.id) === id) as AddonRow);
+}
+
+/** Pay online now: one Razorpay checkout for one or more add-ons. */
 export async function createAddonIntent(
   db: SupabaseClient,
   user: User | null,
-  rawAddonId: unknown,
+  rawAddonIds: unknown,
 ): Promise<Intent> {
   if (!user) throw new ApiError("sign_in_required", "Please sign in again to pay.", 401);
-  const addonId = typeof rawAddonId === "string" ? rawAddonId.trim() : "";
-  if (!UUID_RE.test(addonId)) throw new ApiError("invalid_request", "That add-on couldn't be found.");
+  const addons = await openAddons(db, user, rawAddonIds);
+  const ids = addons.map((a) => String(a.id));
 
-  const { data: addon, error } = await db
-    .from("addon_services")
-    .select("*")
-    .eq("id", addonId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!addon) throw new ApiError("not_found", "That add-on couldn't be found.", 404);
-  if (addon.status === "Paid") throw new ApiError("addon_paid", "This add-on is already paid.");
-  if (addon.status !== "Requested" && addon.status !== "Approved") {
-    throw new ApiError("addon_closed", "This add-on is no longer open.");
+  const now = new Date().toISOString();
+  for (const a of addons) {
+    const { error } = await db
+      .from("addon_services")
+      .update({ status: "Approved", approved_at: a.approved_at ?? now })
+      .eq("id", a.id);
+    if (error) throw error;
   }
-  const price = Number(addon.price);
-  if (!Number.isInteger(price) || price <= 0) throw new ApiError("addon_closed", "This add-on has no valid price.");
 
-  const { error: upErr } = await db
-    .from("addon_services")
-    .update({ status: "Approved", approved_at: addon.approved_at ?? new Date().toISOString() })
-    .eq("id", addonId);
-  if (upErr) throw upErr;
-
+  const items = addons.map((a) => ({ key: "addon", name: String(a.package_name ?? "Add-on"), price: Number(a.price) }));
+  const total = items.reduce((sum, i) => sum + i.price, 0);
+  const first = addons[0];
   const row = {
     kind: "addon",
     user_id: user.id,
     customer_email: user.email?.trim().toLowerCase() ?? null,
-    vehicle_id: addon.vehicle_id ?? null,
-    items: [{ key: "addon", name: addon.package_name as string, price }],
-    options: { addon_id: addonId, booking_id: String(addon.booking_id), booking_name: addon.package_name },
+    vehicle_id: first.vehicle_id ?? null,
+    items,
+    options: {
+      addon_id: ids[0], // older code reads this one
+      addon_ids: ids,
+      booking_id: String(first.booking_id),
+      booking_name: addons.length === 1 ? first.package_name : `${addons.length} add-ons`,
+    },
     pickup_drop: false,
     pickup_fee: 0,
-    subtotal: price,
-    amount: price,
+    subtotal: total,
+    amount: total,
     payment_method: "online",
     booking_table: "addon_services",
   };
   const { data, error: insErr } = await db.from("payment_intents").insert(row).select("*").single();
   if (insErr) throw insErr;
   return data as Intent;
+}
+
+/** Pay at delivery: approves the add-ons now; cash / UPI is collected with
+ *  the booking. Needs the payment_method column (supabase/addon_cod.sql). */
+export async function chooseAddonCod(
+  db: SupabaseClient,
+  user: User | null,
+  rawAddonIds: unknown,
+): Promise<{ addon_ids: string[]; amount: number }> {
+  if (!user) throw new ApiError("sign_in_required", "Please sign in again to continue.", 401);
+  const addons = await openAddons(db, user, rawAddonIds);
+
+  const now = new Date().toISOString();
+  for (const a of addons) {
+    const { error } = await db
+      .from("addon_services")
+      .update({ status: "Approved", approved_at: a.approved_at ?? now, payment_method: "cod" })
+      .eq("id", a.id)
+      .in("status", ["Requested", "Approved"]);
+    if (error) throw error;
+  }
+  return {
+    addon_ids: addons.map((a) => String(a.id)),
+    amount: addons.reduce((sum, a) => sum + Number(a.price), 0),
+  };
 }
 
 // ── Monthly wash renewal ───────────────────────────────────────────────
@@ -1438,9 +1499,12 @@ async function insertBooking(db: SupabaseClient, intent: Intent, settings: Setti
   const paymentId = intent.razorpay_payment_id;
   if (online && !paymentId) throw new Error("Missing payment id for an online intent");
 
-  // ── Add-on approved & paid ──
+  // ── Add-on(s) approved & paid — one payment can cover several ──
   if (intent.kind === "addon") {
-    const addonId = String(intent.options["addon_id"]);
+    const listed = intent.options["addon_ids"];
+    const addonIds = Array.isArray(listed) && listed.length
+      ? listed.map((id) => String(id))
+      : [String(intent.options["addon_id"])];
     const { error } = await db
       .from("addon_services")
       .update({
@@ -1450,9 +1514,9 @@ async function insertBooking(db: SupabaseClient, intent: Intent, settings: Setti
         razorpay_payment_id: paymentId,
         paid_at: new Date().toISOString(),
       })
-      .eq("id", addonId);
+      .in("id", addonIds);
     if (error) throw error;
-    return addonId;
+    return addonIds[0];
   }
 
   // ── Monthly wash renewed & paid → new plan row ──

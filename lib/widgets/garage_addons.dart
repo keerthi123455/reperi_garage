@@ -10,11 +10,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/garage_theme.dart';
 import '../utils/secure_storage_path.dart';
+import 'collect_payment_sheet.dart';
 
 /// Garage side of add-on services, for the booking details screen:
 /// a blue "ADD-ON SERVICE" button (yellow text) that opens a sheet to send
 /// the customer a photo + description + price, and the list of add-ons
 /// already sent with their status (waiting / paid / rejected + reason).
+/// Add-ons the customer chose to "pay at delivery" show a COLLECT box:
+/// UPI or cash, then they're marked Paid and go on the bill
+/// (record_addon_collection in supabase/addon_cod.sql).
 /// Hidden for roadside assistance bookings.
 class GarageAddonsSection extends StatefulWidget {
   const GarageAddonsSection({super.key, required this.booking});
@@ -36,6 +40,58 @@ class _GarageAddonsSectionState extends State<GarageAddonsSection> {
   List<Map<String, dynamic>> _addons = const [];
   String? _adminId;
   Timer? _poll;
+  bool _collecting = false;
+
+  static bool _isCodDue(Map<String, dynamic> a) =>
+      a['status'] == 'Approved' && (a['payment_method'] ?? '').toString() == 'cod';
+
+  static int _amount(Map<String, dynamic> a) {
+    final p = a['price'];
+    if (p is num) return p.round();
+    return num.tryParse('${p ?? ''}')?.round() ?? 0;
+  }
+
+  static String _rupees(int amount) {
+    final d = amount.toString();
+    if (d.length <= 3) return '₹$d';
+    final last3 = d.substring(d.length - 3);
+    var rest = d.substring(0, d.length - 3);
+    final parts = <String>[];
+    while (rest.length > 2) {
+      parts.insert(0, rest.substring(rest.length - 2));
+      rest = rest.substring(0, rest.length - 2);
+    }
+    if (rest.isNotEmpty) parts.insert(0, rest);
+    return '₹${parts.join(',')},$last3';
+  }
+
+  /// UPI or cash for the "pay at delivery" add-ons, then mark them Paid.
+  Future<void> _collectCod(int total) async {
+    final adminId = _adminId;
+    if (adminId == null || _collecting) return;
+    final method = await showCollectPayment(context, amountText: _rupees(total));
+    if (method == null || !mounted) return;
+    setState(() => _collecting = true);
+    try {
+      await Supabase.instance.client.rpc('record_addon_collection', params: {
+        'p_booking_id': widget.booking['id'].toString(),
+        'p_method': method,
+        'p_admin_id': adminId,
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(method == 'upi' ? 'UPI received for add-ons — added to the bill' : 'Cash received for add-ons — added to the bill')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save the add-on payment. Please try again.')),
+      );
+      debugPrint('record_addon_collection failed: $e');
+    }
+    if (mounted) setState(() => _collecting = false);
+    await _load();
+  }
 
   bool get _isRoadside =>
       (widget.booking['package_name'] ?? '').toString().toLowerCase().startsWith('roadside assistance');
@@ -114,6 +170,10 @@ class _GarageAddonsSectionState extends State<GarageAddonsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_addons.any(_isCodDue)) ...[
+          _collectBox(),
+          const SizedBox(height: 10),
+        ],
         if (!_closed) _button(),
         if (_addons.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -164,6 +224,69 @@ class _GarageAddonsSectionState extends State<GarageAddonsSection> {
     );
   }
 
+  /// "Pay at delivery" add-ons still to collect — big and hard to miss.
+  Widget _collectBox() {
+    final due = _addons.where(_isCodDue).toList();
+    final total = due.fold<int>(0, (sum, a) => sum + _amount(a));
+    final names = due.map((a) => (a['package_name'] ?? 'Add-on').toString()).join(', ');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: G.orange.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: G.orange.withOpacity(0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.payments_rounded, color: G.orange, size: 24),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'ADD-ONS TO COLLECT',
+                  style: TextStyle(color: G.orange, fontWeight: FontWeight.w900, letterSpacing: 0.8, fontSize: 15),
+                ),
+              ),
+              Text(_rupees(total), style: const TextStyle(color: G.orange, fontWeight: FontWeight.w900, fontSize: 18)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Customer chose to pay at delivery: $names. Collect this when the vehicle is handed back.',
+            style: const TextStyle(color: G.mut, fontSize: 12.5, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _collecting ? null : () => _collectCod(total),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: G.orange,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: _collecting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'COLLECT ${_rupees(total)} · UPI OR CASH',
+                        maxLines: 1,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 0.6),
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _list() {
     return Container(
       decoration: BoxDecoration(
@@ -188,6 +311,7 @@ class _GarageAddonsSectionState extends State<GarageAddonsSection> {
       'Paid' => ('PAID', _kGreen),
       'Free' => ('FREE', _kGreen),
       'Rejected' => ('REJECTED', _kRed),
+      'Approved' when _isCodDue(a) => ('PAY AT DELIVERY', G.orange),
       'Approved' => ('PAYING…', G.amber),
       _ => ('WAITING', G.amber),
     };

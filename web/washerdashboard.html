@@ -244,6 +244,9 @@
         .addon-send { border: none; background: var(--blue); color: #fff; }
         .addon-send:disabled { opacity: .6; cursor: not-allowed; }
         .addon-close { border: 2px solid var(--line); background: #fff; color: var(--ink2); }
+        .cod-collect { width: 100%; min-height: 58px; margin-top: 12px; border: none; border-radius: 16px; background: #B4520C; color: #fff; font-size: 17px; font-weight: 900; cursor: pointer; font-family: inherit; }
+        .cod-collect:disabled { opacity: .55; }
+        .addon-pill.cod { background: #FFF1E6; color: #B4520C; }
         .bill-wait { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--gold-soft); color: var(--gold);
             font-weight: 800; font-size: 16px; }
 
@@ -1034,7 +1037,7 @@
         async function loadDoorAddons() {
             try {
                 const { data, error } = await sbClient.from('addon_services')
-                    .select('id, booking_id, package_name, description, price, package_price, status, reject_reason, created_at')
+                    .select('*')
                     .neq('status', 'Cancelled')
                     .order('created_at', { ascending: true });
                 if (error) throw error;
@@ -1053,7 +1056,9 @@
             switch (a.status) {
                 case 'Paid': return '<span class="addon-pill paid">✓ PAID</span>';
                 case 'Free': return '<span class="addon-pill paid">FREE</span>';
-                case 'Approved': return '<span class="addon-pill wait">⏳ Customer is paying</span>';
+                case 'Approved': return a.payment_method === 'cod'
+                    ? '<span class="addon-pill cod">💵 Pay at the end — collect it</span>'
+                    : '<span class="addon-pill wait">⏳ Customer is paying</span>';
                 case 'Rejected': return '<span class="addon-pill no">✕ Rejected</span>';
                 default: return '<span class="addon-pill wait">⏳ Waiting for customer</span>';
             }
@@ -1063,6 +1068,10 @@
             const id = escapeHtml(b.id);
             const list = doorAddons[String(b.id)] || [];
             const open = list.filter((a) => a.status === 'Requested' || a.status === 'Approved');
+            // Approved with "pay at the end" — the washer collects it (supabase/addon_cod.sql).
+            const codDue = list.filter((a) => a.status === 'Approved' && a.payment_method === 'cod');
+            const codTotal = codDue.reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+            const codAmt = '₹' + codTotal.toLocaleString('en-IN');
             const formOpen = addonDraft.id === String(b.id);
             const items = list.map((a) => `
                 <div class="addon-item">
@@ -1101,7 +1110,10 @@
                 ${finished ? '' : '<div class="step-hint">Found extra work? Add it with a price. The customer approves and pays in their app.</div>'}
                 ${list.length ? `<div class="addon-list">${items}</div>` : ''}
                 ${form}
-                ${open.length ? `<div class="bill-wait">⏳ ${finished ? 'The bill' : "The customer's bill"} will be made once the customer pays or you cancel the unpaid add-on.</div>` : ''}
+                ${codDue.length ? `<button class="cod-collect" onclick="collectDoorAddons('${id}', ${codTotal}, this)">💵 COLLECT ${escapeHtml(codAmt)} · UPI OR CASH</button>` : ''}
+                ${open.length ? `<div class="bill-wait">⏳ ${codDue.length === open.length
+                    ? 'Collect the add-on payment to finish the bill.'
+                    : `${finished ? 'The bill' : "The customer's bill"} will be made once the customer pays or you cancel the unpaid add-on.`}</div>` : ''}
                 <div class="upload-status" id="addon-status-${id}"></div>
             </div>`;
         }
@@ -1169,6 +1181,19 @@
                 if (btn) { btn.disabled = false; btn.textContent = 'SEND'; }
                 showUploadStatus(statusDiv(), 'error', '❌ ' + (err.message || 'Could not send'));
             }
+        }
+
+        async function collectDoorAddons(bookingId, total, btn) {
+            const method = await collectPayment('₹' + Number(total).toLocaleString('en-IN'));
+            if (!method) return;
+            if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+            try {
+                const { error } = await sbClient.rpc('record_addon_collection', { p_booking_id: String(bookingId), p_method: method });
+                if (error) throw error;
+            } catch (err) {
+                alert('Could not save the add-on payment: ' + (err.message || err));
+            }
+            await fetchDoorstepBookings();
         }
 
         async function cancelAddon(addonId) {
