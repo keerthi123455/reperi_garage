@@ -196,18 +196,22 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
 
   // ── Captions (top-left pill, one per stage) ─────────────────────────────
   static const List<String> _capText = [
-    'Car broke down',
-    'Calling Reperi…',
-    'Expert on the way',
-    'Fixing it on the spot',
-    'Fixed ✓ Back on the road',
+    "OH NO ISSUE WITH MY CAR!!!!!",
+    "But I don't know what it is",
+    "Wait..... I'll call REPERI",
+    "Then that person will come inspect",
+    "ISSUE identified!!!! with OBD scan",
+    "Quote provided and resolved within 30 minutes",
   ];
+  // [[percent of the 9 s story, opacity], …] — each line shows with the
+  // part of the picture it matches.
   static const List<List<List<double>>> _capKeys = [
-    [[0, 0], [1, 0], [3, 1], [22, 1], [25, 0]],
-    [[0, 0], [24, 0], [27, 1], [42, 1], [45, 0]],
-    [[0, 0], [44, 0], [47, 1], [58, 1], [61, 0]],
-    [[0, 0], [60, 0], [62, 1], [74, 1], [77, 0]],
-    [[0, 0], [76, 0], [79, 1], [95, 1], [98, 0]],
+    [[0, 0], [1, 0], [3, 1], [11, 1], [13, 0]], // car smoking, man walking up
+    [[0, 0], [12, 0], [14, 1], [22, 1], [25, 0]], // man reaches it, "!" pops
+    [[0, 0], [24, 0], [27, 1], [42, 1], [45, 0]], // on the phone
+    [[0, 0], [44, 0], [47, 1], [58, 1], [61, 0]], // scooter rides in
+    [[0, 0], [60, 0], [62, 1], [74, 1], [77, 0]], // spanner + sparks
+    [[0, 0], [76, 0], [79, 1], [95, 1], [98, 0]], // green tick, car bounces
   ];
 
   Widget _captions(double t) {
