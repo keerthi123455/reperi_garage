@@ -392,7 +392,16 @@ class _AccountSheetState extends State<_AccountSheet> {
       _step = _Step.done;
     });
     await Future.delayed(const Duration(milliseconds: 900));
-    if (mounted) Navigator.of(context).pop(true);
+    if (!mounted) return;
+    // Close THIS sheet only — a plain pop() would close whatever opened on
+    // top of it during the pause (e.g. the app-update sheet).
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop(true);
+    } else {
+      Navigator.of(context).removeRoute(route);
+    }
   }
 
   @override
@@ -451,10 +460,16 @@ class _AccountSheetState extends State<_AccountSheet> {
                   // password and the OTP code). When it returns, pop this
                   // sheet with whether the user is now actually signed in
                   // — so requireAccount's caller continues cleanly.
+                  // returnOnSuccess: the login closes itself instead of
+                  // clearing every screen and opening a new Home (that
+                  // used to leave this sheet closing the new Home → a
+                  // black screen until the app was restarted).
+                  final sheet = ModalRoute.of(context);
                   await Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    MaterialPageRoute(builder: (_) => const LoginScreen(returnOnSuccess: true)),
                   );
-                  if (!context.mounted) return;
+                  // Close this sheet only if it's still the top screen.
+                  if (!context.mounted || sheet == null || !sheet.isCurrent) return;
                   Navigator.of(context).pop(_auth.currentUser != null);
                 },
                 child: Text(

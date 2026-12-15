@@ -76,10 +76,19 @@ class _TyreCareScreenState extends State<TyreCareScreen> {
   String? _tyreBrand;
   int? _wheelSize;
 
+  /// How many new tyres: 1, 2, 4, or 5 (= 4 + the stepney / spare).
+  int? _tyreCount;
+
   final GlobalKey _optionsKey = GlobalKey();
 
   static const _tyreBrands = ['MRF', 'CEAT', 'Michelin', 'Continental', 'Bridgestone'];
   static const _wheelSizes = [15, 16, 17, 18, 19, 20];
+  static const _tyreCounts = <(int, String)>[
+    (1, '1 tyre'),
+    (2, '2 tyres'),
+    (4, '4 tyres'),
+    (5, '4 + stepney'),
+  ];
 
   String get _vehicleId => (widget.vehicle['id'] ?? '').toString();
 
@@ -203,7 +212,9 @@ class _TyreCareScreenState extends State<TyreCareScreen> {
 
   /// Tyre change is quote-based (no fixed price), so it goes to WhatsApp.
   Future<void> _requestTyreQuote() async {
+    final count = _tyreCount;
     final details = [
+      if (count != null) 'Tyres: ${count == 5 ? '5 (4 + stepney)' : '$count'}',
       if (_tyreBrand != null) 'Brand: $_tyreBrand',
       if (_wheelSize != null) 'Wheel size: $_wheelSize"',
     ].join(', ');
@@ -558,7 +569,7 @@ class _TyreCareScreenState extends State<TyreCareScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        "Pick a brand and size — we'll WhatsApp you a quote",
+                        "Pick how many, the brand and size — we'll WhatsApp you a quote",
                         style: TextStyle(color: AppColors.mut, fontSize: 12.5, height: 1.35),
                       ),
                     ],
@@ -567,6 +578,21 @@ class _TyreCareScreenState extends State<TyreCareScreen> {
               ],
             ),
             const SizedBox(height: 16),
+            _smallLabel('How many tyres'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (n, label) in _tyreCounts)
+                  _Chip(
+                    label: label,
+                    selected: _tyreCount == n,
+                    onTap: () => setState(() => _tyreCount = _tyreCount == n ? null : n),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
             _smallLabel('Brand'),
             const SizedBox(height: 8),
             Wrap(

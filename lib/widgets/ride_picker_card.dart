@@ -6,11 +6,11 @@ import '../theme/app_colors.dart';
 import 'vehicle_card.dart' show VehicleCartoonAvatar;
 
 /// Home screen, for guests and customers with no vehicle saved yet:
-/// "What do you ride?  Car · Bike · Both". The choice decides which
-/// packages Home shows (car, bike, or a Car | Bike switch for both).
-/// Once a vehicle is added, Home shows the normal vehicle card instead.
+/// "What do you ride?  Car · Bike". The choice decides which packages
+/// Home shows. Once a vehicle is added, Home shows the normal vehicle card
+/// instead.
 ///
-/// [value] is 'car' | 'bike' | 'both'.
+/// [value] is 'car' | 'bike'.
 class RidePickerCard extends StatelessWidget {
   const RidePickerCard({
     super.key,
@@ -53,22 +53,8 @@ class RidePickerCard extends StatelessWidget {
             children: [
               _option('car', 'Car', const VehicleCartoonAvatar(isBike: false, size: 44)),
               const SizedBox(width: 8),
-              _option('bike', 'Bike', const VehicleCartoonAvatar(isBike: true, size: 44)),
-              const SizedBox(width: 8),
-              _option(
-                'both',
-                'Both',
-                const SizedBox(
-                  width: 64,
-                  height: 44,
-                  child: Stack(
-                    children: [
-                      Positioned(left: 0, top: 0, child: VehicleCartoonAvatar(isBike: false, size: 40)),
-                      Positioned(right: 0, bottom: 0, child: VehicleCartoonAvatar(isBike: true, size: 40)),
-                    ],
-                  ),
-                ),
-              ),
+              const SizedBox(width: 10),
+              _option('bike', 'Bike / Scooter', const VehicleCartoonAvatar(isBike: true, size: 44)),
             ],
           ),
           const SizedBox(height: 4),
@@ -134,80 +120,6 @@ class RidePickerCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Car | Bike switch shown under [RidePickerCard] when "Both" is picked.
-/// [value] is 'car' | 'bike'.
-class CarBikeSwitch extends StatelessWidget {
-  const CarBikeSwitch({super.key, required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget seg(String key, String label, bool isBike) {
-      final selected = value == key;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => onChanged(key),
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            height: 46,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: selected ? AppColors.surfaceRaised : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: selected
-                  ? [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 3))]
-                  : null,
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Opacity(
-                      opacity: selected ? 1 : 0.6,
-                      child: VehicleCartoonAvatar(isBike: isBike, size: 28),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: GoogleFonts.manrope(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? AppColors.txt : AppColors.mut,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 18),
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceSunken,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Row(
-        children: [
-          seg('car', 'Car', false),
-          seg('bike', 'Bike', true),
-        ],
       ),
     );
   }

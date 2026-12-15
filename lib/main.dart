@@ -17,6 +17,42 @@ import 'services/app_update_service.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
+/// Last line of defence against the blank (black) screen: Flutter shows
+/// nothing at all when the app's last screen gets closed. If that ever
+/// happens, this puts the splash screen back, which then opens Home (or
+/// sign-up) as on a normal start — no need to kill and reopen the app.
+class _EmptyStackGuard extends NavigatorObserver {
+  int _routes = 0;
+  bool _scheduled = false;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _routes++;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _removed();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => _removed();
+
+  void _removed() {
+    if (_routes > 0) _routes--;
+    if (_routes > 0 || _scheduled) return;
+    _scheduled = true;
+    // After the frame, so a push that's already on its way counts first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      final navigator = navigatorKey.currentState;
+      if (navigator == null || _routes > 0) return;
+      navigator.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const SplashScreen()),
+        (_) => false,
+      );
+    });
+  }
+}
+
+final _emptyStackGuard = _EmptyStackGuard();
+
 // Set to true the moment a password-recovery deep link is detected.
 // SplashScreen's delayed Home/Login redirect checks this flag so it
 // never overrides the reset-password navigation, even on a cold
@@ -109,7 +145,7 @@ class GarageApp extends StatelessWidget {
         ),
       ),
       navigatorKey: navigatorKey,
-      navigatorObservers: [AppUpdateService.observer],
+      navigatorObservers: [AppUpdateService.observer, _emptyStackGuard],
       debugShowCheckedModeBanner: false,
       // Screens across the app use fixed-height tiles/cards sized for a
       // roughly 1.0 system text scale (see e.g. ServiceTile). Some

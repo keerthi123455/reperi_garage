@@ -27,7 +27,17 @@ const List<String> _kCoverflowBannersFallback = [
 List<String> get kCoverflowBanners {
   final cms = HomeContentService.forSection('coverflow');
   if (cms.isEmpty) return _kCoverflowBannersFallback;
-  return [for (final i in cms) i.displaySrc ?? ''].where((s) => s.isNotEmpty).toList();
+  return [for (final i in _shown(cms)) i.displaySrc!];
+}
+
+/// Which screen each coverflow slide opens — same order as
+/// [kCoverflowBanners]. Always the bundled asset path the home screen's tap
+/// handler knows, even after the CRM swaps the picture for an uploaded one
+/// (the picture then becomes a web link, so it can't be used for routing).
+List<String> get kCoverflowTapTargets {
+  final cms = HomeContentService.forSection('coverflow');
+  if (cms.isEmpty) return _kCoverflowBannersFallback;
+  return [for (final i in _shown(cms)) _tapTarget(i, _kCoverflowBannersFallback)];
 }
 
 /// Which coverflow entry is centered on first open.
@@ -48,7 +58,15 @@ const List<String> _kServiceBannersFallback = [
 List<String> get kServiceBanners {
   final cms = HomeContentService.forSection('tile');
   if (cms.isEmpty) return _kServiceBannersFallback;
-  return [for (final i in cms) i.displaySrc ?? ''].where((s) => s.isNotEmpty).toList();
+  return [for (final i in _shown(cms)) i.displaySrc!];
+}
+
+/// Which screen each service tile opens — same order as [kServiceBanners].
+/// See [kCoverflowTapTargets].
+List<String> get kServiceTapTargets {
+  final cms = HomeContentService.forSection('tile');
+  if (cms.isEmpty) return _kServiceBannersFallback;
+  return [for (final i in _shown(cms)) _tapTarget(i, _kServiceBannersFallback)];
 }
 
 // ── Standalone banners ──────────────────────────────────────────────
@@ -95,5 +113,37 @@ const List<String> _kTwoWheelerCoverflowBannersFallback = [
 List<String> get kTwoWheelerCoverflowBanners {
   final cms = HomeContentService.forSection('twowheeler');
   if (cms.isEmpty) return _kTwoWheelerCoverflowBannersFallback;
-  return [for (final i in cms) i.displaySrc ?? ''].where((s) => s.isNotEmpty).toList();
+  return [for (final i in _shown(cms)) i.displaySrc!];
+}
+
+/// Which screen each two-wheeler slide opens — same order as
+/// [kTwoWheelerCoverflowBanners]. See [kCoverflowTapTargets].
+List<String> get kTwoWheelerCoverflowTapTargets {
+  final cms = HomeContentService.forSection('twowheeler');
+  if (cms.isEmpty) return _kTwoWheelerCoverflowBannersFallback;
+  return [for (final i in _shown(cms)) _tapTarget(i, _kTwoWheelerCoverflowBannersFallback)];
+}
+
+// ── Tap routing helpers ───────────────────────────────────────────────
+
+/// The items that actually get a picture (same filter for the image list
+/// and the tap-target list, so index i always means the same tile).
+List<HomeContentItem> _shown(List<HomeContentItem> items) =>
+    items.where((i) => (i.displaySrc ?? '').isNotEmpty).toList();
+
+/// The bundled asset path that names this tile's screen:
+///  1. its `legacy_asset` (kept when a new picture is uploaded), else
+///  2. the stock asset whose file name matches the key ('tile:tyres' →
+///     assets/images/tyres.jpeg), else
+///  3. the picture itself (only works when it's a bundled asset).
+String _tapTarget(HomeContentItem item, List<String> stock) {
+  final legacy = item.legacyAsset?.trim() ?? '';
+  if (legacy.isNotEmpty) return legacy;
+  final name = item.key.contains(':') ? item.key.split(':').last.toLowerCase() : item.key.toLowerCase();
+  for (final asset in stock) {
+    final file = asset.split('/').last.toLowerCase();
+    final stem = file.contains('.') ? file.substring(0, file.lastIndexOf('.')) : file;
+    if (stem == name) return asset;
+  }
+  return item.displaySrc ?? '';
 }

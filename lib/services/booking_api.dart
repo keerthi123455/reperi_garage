@@ -89,11 +89,22 @@ class BookingApi {
     return BookingResult.fromJson(data);
   }
 
-  /// Approves a garage add-on and returns the Razorpay order for the price
-  /// the garage set (the server reads it from `addon_services`).
-  static Future<CreateResult> addonCreate(String addonId) async {
-    final data = await _call({'action': 'addon_create', 'addon_id': addonId});
+  /// Approves one or more add-ons of a booking and returns ONE Razorpay
+  /// order for their total (the server reads each price the garage / washer
+  /// set from `addon_services`; the app never sends a price).
+  static Future<CreateResult> addonCreate(List<String> addonIds) async {
+    final data = await _call({
+      'action': 'addon_create',
+      'addon_ids': addonIds,
+      'addon_id': addonIds.first, // read by an older server
+    });
     return CreateResult.fromJson(data);
+  }
+
+  /// Approves add-ons as "pay at delivery": the team goes ahead, and the
+  /// customer pays by cash / UPI when the vehicle is returned.
+  static Future<void> addonCod(List<String> addonIds) async {
+    await _call({'action': 'addon_cod', 'addon_ids': addonIds});
   }
 
   /// Renews a monthly wash plan (last 2 days / last day): returns the

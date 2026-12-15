@@ -22,7 +22,15 @@ const String _supabaseAnonKey =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtdnhxanlvcWZpbmJycHVic3ZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzQyNDcsImV4cCI6MjA5MjgxMDI0N30.NAxb2XnicLSaBoA4kpTFmmutT68Z2ksu-T-P_NUxy5E';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.returnOnSuccess = false});
+
+  /// Opened on top of a "sign in to continue" sheet (lib/widgets/
+  /// guest_sheets.dart). A customer login then just closes this screen
+  /// with `true`, so the customer lands back where they were and their
+  /// booking carries on. Without it, a login clears every screen and opens
+  /// a fresh Home — which left the sheet underneath closing that new Home
+  /// and showing a black screen.
+  final bool returnOnSuccess;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -127,11 +135,41 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _continueAsGuest() {
     if (!mounted) return;
+    if (widget.returnOnSuccess) {
+      _closeSelf(false);
+      return;
+    }
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const HomeScreen()),
       (route) => false,
     );
+  }
+
+  /// A customer is now signed in.
+  void _clientSignedIn() {
+    if (!mounted) return;
+    if (widget.returnOnSuccess) {
+      _closeSelf(true);
+      return;
+    }
+    // Clear the whole stack so Home is truly the first route (see the
+    // comment in _handleLogin).
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
+  }
+
+  /// Closes THIS screen only. A plain Navigator.pop() closes whatever is on
+  /// top — e.g. an error toast still showing — and leaves this screen open.
+  void _closeSelf(bool result) {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final navigator = Navigator.of(context);
+    navigator.popUntil((r) => identical(r, route));
+    navigator.pop(result);
   }
 
   @override
@@ -208,11 +246,7 @@ class _LoginScreenState extends State<LoginScreen>
         // first, so it would land back on that buried screen instead of
         // Home — looking exactly like an unexpected logout. Clearing the
         // whole stack here guarantees Home is truly the first route.
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-          (route) => false,
-        );
+        _clientSignedIn();
       } else {
         // Admin login — verified server-side against a bcrypt hash so the
         // password never travels as a plain-text table filter.
@@ -379,13 +413,8 @@ class _LoginScreenState extends State<LoginScreen>
         return;
       }
 
-      // Same reasoning as _handleLogin's client branch — clear the whole
-      // stack so Home is truly the first route.
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-        (route) => false,
-      );
+      // Same as _handleLogin's client branch.
+      _clientSignedIn();
     } on TimeoutException {
       if (!mounted) return;
       setState(() => _otpLoading = false);

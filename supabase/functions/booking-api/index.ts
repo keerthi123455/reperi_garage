@@ -8,8 +8,11 @@
 //   → cod:    the booking, created immediately
 // POST { action: "confirm", razorpay_order_id, razorpay_payment_id, razorpay_signature }
 //   → verifies the payment and creates the booking (idempotent — safe to retry)
-// POST { action: "addon_create", addon_id }
-//   → approves a garage add-on and returns a Razorpay order for its price
+// POST { action: "addon_create", addon_ids: [id, …] }   (or addon_id: id)
+//   → approves one or more add-ons of a booking and returns ONE Razorpay
+//     order for their total
+// POST { action: "addon_cod", addon_ids: [id, …] }
+//   → approves the add-ons as "pay at delivery" (collected with the booking)
 // POST { action: "renew_create", subscription_id }
 //   → Razorpay order to renew a monthly wash plan (last 2 days / last day)
 // POST { action: "fleet_pickup_create", fleet_user_id, company_name, username,
@@ -26,6 +29,7 @@ import {
   buildQuote,
   corsHeaders,
   createAddonIntent,
+  chooseAddonCod,
   acceptFleetQuotation,
   confirmFleetWashingPayment,
   createFleetPickup,
@@ -92,7 +96,7 @@ Deno.serve(async (req: Request) => {
 
       case "addon_create": {
         const user = await getUser(req, db);
-        const intent = await createAddonIntent(db, user, body.addon_id);
+        const intent = await createAddonIntent(db, user, body.addon_ids ?? body.addon_id);
         const order = await createRazorpayOrder(intent);
         const { error } = await db
           .from("payment_intents")
@@ -106,6 +110,11 @@ Deno.serve(async (req: Request) => {
           amount_paise: intent.amount * 100,
           currency: "INR",
         });
+      }
+
+      case "addon_cod": {
+        const user = await getUser(req, db);
+        return json(await chooseAddonCod(db, user, body.addon_ids ?? body.addon_id));
       }
 
       case "fleet_pickup_create": {

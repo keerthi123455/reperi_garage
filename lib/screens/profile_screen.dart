@@ -12,7 +12,10 @@ import '../widgets/bottom_nav_actions.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/emergency_status_banner.dart';
 import '../widgets/error_display.dart';
+import '../widgets/guest_sheets.dart';
 import '../widgets/requirements.dart';
+import '../widgets/vehicle_form_sheet.dart';
+import '../constants/vehicle_catalog.dart';
 
 // Brand highlight yellow — a fixed accent, not a themed surface, used for
 // the badges/CTAs on this screen.
@@ -23,7 +26,12 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     this.autoOpenAddVehicle = false,
     this.returnAddedVehicle = false,
+    this.addVehicleType = 'four_wheeler',
   });
+
+  /// Car or bike pre-selected in the add-vehicle sheet ('four_wheeler' |
+  /// 'two_wheeler') — Home passes the "What do you ride?" choice.
+  final String addVehicleType;
 
   /// When true, opens the "Add Vehicle" sheet as soon as this screen
   /// appears — used by the home screen's "+" tile at the end of the
@@ -113,24 +121,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
   }
-
-  final Map<String, List<String>> brandsByType = {
-    'four_wheeler': [
-      'Hyundai', 'Tata', 'Maruti Suzuki', 'Mahindra', 'Honda',
-      'Toyota', 'Kia', 'MG', 'Volkswagen', 'Skoda', 'Renault',
-      'Nissan', 'Ford', 'BMW', 'Mercedes', 'Audi', 'Jeep',
-      'Volvo', 'Lexus', 'Porsche',
-    ],
-    'two_wheeler': [
-      'Honda', 'Hero', 'Bajaj', 'TVS', 'Royal Enfield', 'Yamaha',
-      'Suzuki', 'KTM', 'Ather', 'Ola Electric', 'Vespa', 'Jawa',
-    ],
-  };
-
-  final vehicleTypeLabels = {
-    'four_wheeler': 'Four Wheeler',
-    'two_wheeler': 'Two Wheeler',
-  };
 
   @override
   void initState() {
@@ -516,848 +506,125 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  /// Guests sign up first (in place), then the add-car sheet opens.
+  /// Guests sign up first (in place). An account without a saved name /
+  /// phone gets the "One last thing" sheet once — it's saved to the account
+  /// (same for this email on any phone), so the vehicle sheet never asks.
   Future<void> openAddVehicleSheet() async {
     if (!await ensureReady(context, account: true)) return;
     if (!mounted) return;
-    fetchVehicles();
-    _openAddVehicleSheetNow();
-  }
-
-  void _openAddVehicleSheetNow() {
-    // Name is asked only the first time — after that it's already saved.
-    final needName = _profileName.isEmpty;
-    final nameController = TextEditingController(text: _profileName);
-    final carModelController = TextEditingController();
-    final carNumberController = TextEditingController();
-    final nameFocus = FocusNode();
-    final carModelFocus = FocusNode();
-    final carNumberFocus = FocusNode();
-    String selectedVehicleType = 'four_wheeler';
-    String selectedBrand = brandsByType[selectedVehicleType]!.first;
-    bool saving = false;
-    bool success = false;
-    String? errorText;
-    bool nameError = false;
-    bool carModelError = false;
-    bool carNumberError = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // Bounds the sheet so the Column below can give its fields area a
-      // Flexible/scrollable region while pinning the Save button (and any
-      // inline error) in a fixed footer that's never pushed off-screen by
-      // the keyboard — see the comment on the outer Padding further down.
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
-      builder: (ctx) {
-        return StatefulBuilder(builder: (ctx, setSheetState) {
-          final isTwoWheeler = selectedVehicleType == 'two_wheeler';
-
-          final fields = <Widget>[
-            if (needName)
-              _sheetField(
-                nameController,
-                'Your Name',
-                Icons.person_outline,
-                focusNode: nameFocus,
-                hasError: nameError,
-                onChanged: (_) {
-                  if (nameError) setSheetState(() => nameError = false);
-                },
-              ),
-            // Car / Bike — one tap, no extra sheet.
-            _typeToggle(
-              selected: selectedVehicleType,
-              onChanged: (t) => setSheetState(() {
-                selectedVehicleType = t;
-                selectedBrand = brandsByType[selectedVehicleType]!.first;
-              }),
-            ),
-            // Brand — tap a chip directly.
-            _brandChips(
-              brands: brandsByType[selectedVehicleType]!,
-              selected: selectedBrand,
-              onPick: (b) => setSheetState(() => selectedBrand = b),
-            ),
-            // Hint text (and icon) follows the selected vehicle type —
-            // "Car Model"/"Car Number" for a four-wheeler, "Two Wheeler
-            // Model"/"Two Wheeler Number" for a two-wheeler.
-            _sheetField(
-              carModelController,
-              isTwoWheeler ? 'Two Wheeler Model' : 'Car Model',
-              isTwoWheeler ? Icons.two_wheeler_outlined : Icons.directions_car_outlined,
-              focusNode: carModelFocus,
-              hasError: carModelError,
-              onChanged: (_) {
-                if (carModelError) setSheetState(() => carModelError = false);
-              },
-            ),
-            _sheetField(
-              carNumberController,
-              isTwoWheeler ? 'Two Wheeler Number' : 'Car Number',
-              Icons.badge_outlined,
-              focusNode: carNumberFocus,
-              allCaps: true,
-              hasError: carNumberError,
-              onChanged: (_) {
-                if (carNumberError) setSheetState(() => carNumberError = false);
-              },
-            ),
-          ];
-
-          final saveButton = GestureDetector(
-            onTap: saving ? null : () async {
-              final nameEmpty = needName && nameController.text.trim().isEmpty;
-              final modelEmpty = carModelController.text.trim().isEmpty;
-              final numberEmpty = carNumberController.text.trim().isEmpty;
-
-              if (nameEmpty || modelEmpty || numberEmpty) {
-                setSheetState(() {
-                  nameError = nameEmpty;
-                  carModelError = modelEmpty;
-                  carNumberError = numberEmpty;
-                });
-                // Focus lands on the first empty field, in field order.
-                if (nameEmpty) {
-                  nameFocus.requestFocus();
-                } else if (modelEmpty) {
-                  carModelFocus.requestFocus();
-                } else {
-                  carNumberFocus.requestFocus();
-                }
-                return;
-              }
-
-              final supabase = Supabase.instance.client;
-              final user = supabase.auth.currentUser;
-              if (user == null) return;
-
-              setSheetState(() {
-                saving = true;
-                errorText = null;
-              });
-
-              try {
-                 final inserted = await supabase.from('vehicles').insert({
-                  'user_id': user.id,
-                  'vehicle_type': selectedVehicleType,
-                  'car_brand': selectedBrand,
-                  'car_model': carModelController.text.trim(),
-                  'car_number': carNumberController.text.trim().toUpperCase(),
-                }).select().single();
-
-                final existing = await supabase
-                    .from('profiles')
-                    .select()
-                    .eq('id', user.id)
-                    .maybeSingle();
-
-                if (existing == null) {
-                  await supabase.from('profiles').insert({
-                    'id': user.id,
-                    'name': nameController.text.trim(),
-                    'email': user.email,
-                    'active_vehicle_id': inserted['id'],
-                  });
-                } else {
-                  // The "Your Name" field is shown (and required) on every
-                  // vehicle add, not just the first — it needs to actually
-                  // save here too, or re-entering it after the first
-                  // vehicle silently does nothing and the drawer keeps
-                  // showing whatever (or nothing) was saved originally.
-                  await supabase.from('profiles').update({
-                    'name': nameController.text.trim(),
-                    'active_vehicle_id': inserted['id'],
-                  }).eq('id', user.id);
-                }
-
-                if (ctx.mounted) setSheetState(() {
-                  saving = false;
-                  success = true;
-                });
-
-                // Let the checkmark register before the sheet closes.
-                await Future.delayed(const Duration(milliseconds: 550));
-
-                if (!mounted) return;
-                // The sheet may have been swiped away during the save — popping
-                // with its dead context would close this screen instead.
-                if (ctx.mounted) Navigator.pop(ctx);
-                await fetchVehicles();
-                vehicleChangeBus.notifyVehicleUpdated();
-
-                if (!mounted) return;
-                if (widget.returnAddedVehicle) {
-                  // Back to checkout with the new vehicle.
-                  Navigator.pop(context, inserted['id']?.toString());
-                  return;
-                }
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Row(
-                      children: [
-                        Icon(Icons.check_circle_outline_rounded, color: Colors.white),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Vehicle added successfully!',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                      ],
-                    ),
-                    backgroundColor: Colors.green.shade700,
-                    elevation: 6,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    margin: const EdgeInsets.all(16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    behavior: SnackBarBehavior.floating,
-                    duration: const Duration(seconds: 3),
-                  ),
-                );
-              } catch (e) {
-                if (!mounted) return;
-                final errorMessage = ErrorHandler.getUserMessage(e);
-                if (ctx.mounted) setSheetState(() {
-                  saving = false;
-                  errorText = errorMessage;
-                });
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              width: double.infinity,
-              height: 60,
-              decoration: BoxDecoration(
-                color: success
-                    ? Colors.green.shade600
-                    : (saving ? _highlightYellow.withOpacity(0.6) : _highlightYellow),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: success
-                      ? const Icon(Icons.check_rounded, key: ValueKey('check'), color: Colors.white, size: 28)
-                      : saving
-                          ? SizedBox(
-                              key: const ValueKey('spinner'),
-                              width: 24, height: 24,
-                              child: CircularProgressIndicator(color: AppColors.onAccentDark, strokeWidth: 2.5),
-                            )
-                          : Text(
-                              'SAVE VEHICLE',
-                              key: const ValueKey('label'),
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.onAccentDark),
-                            ),
-                ),
-              ),
-            ),
-          );
-
-          // The keyboard shrinks the sheet's available height from the
-          // bottom, not the top — pushing this whole Padding up by
-          // viewInsets.bottom (rather than padding *inside* a scroll
-          // view) keeps the fixed footer glued just above the keyboard
-          // instead of being carried off past the bottom of the visible
-          // area.
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.surfaceRaised,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Container(
-                      width: 44, height: 5,
-                      decoration: BoxDecoration(
-                        color: AppColors.line,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Add Vehicle',
-                            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.txt),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Takes about 20 seconds',
-                            style: TextStyle(fontSize: 14, color: AppColors.mut),
-                          ),
-                          const SizedBox(height: 22),
-                          for (int i = 0; i < fields.length; i++) ...[
-                            _StaggerFadeIn(index: i, child: fields[i]),
-                            const SizedBox(height: 16),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                    child: Column(
-                      children: [
-                        // Shown right inside the sheet — a SnackBar tied
-                        // to the page underneath would render behind this
-                        // still-open modal and never actually be seen.
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: errorText == null
-                              ? const SizedBox.shrink(key: ValueKey('no-error'))
-                              : Padding(
-                                  key: const ValueKey('error'),
-                                  padding: const EdgeInsets.only(bottom: 14),
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: Colors.red.withOpacity(0.35)),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.error_outline_rounded, color: Colors.red.shade400, size: 18),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            errorText ?? '',
-                                            style: TextStyle(color: Colors.red.shade400, fontSize: 13, fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        saveButton,
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        });
-      },
-    );
-  }
-
-  /// Mirrors [openAddVehicleSheet]'s sheet/field structure, pre-filled with
-  /// [vehicle]'s current values, and UPDATEs the existing row instead of
-  /// inserting a new one. Reachable via the pencil icon on each vehicle
-  /// tile below.
-  void _editVehicleSheet(Map<String, dynamic> vehicle) {
-    final carModelController =
-        TextEditingController(text: (vehicle['car_model'] ?? '').toString());
-    final carNumberController =
-        TextEditingController(text: (vehicle['car_number'] ?? '').toString());
-    // Falls back to 'four_wheeler' for any value that isn't one of
-    // brandsByType's own two keys too (not just null) — this column has no
-    // DB-side enum/CHECK constraint, so a stray value from elsewhere would
-    // otherwise null-check-crash every `brandsByType[selectedVehicleType]!`
-    // below the moment this sheet opens.
-    final rawVehicleType = (vehicle['vehicle_type'] as String?) ?? 'four_wheeler';
-    String selectedVehicleType =
-        brandsByType.containsKey(rawVehicleType) ? rawVehicleType : 'four_wheeler';
-    String selectedBrand =
-        (vehicle['car_brand'] as String?) ?? brandsByType[selectedVehicleType]!.first;
-    final carModelFocus = FocusNode();
-    final carNumberFocus = FocusNode();
-    bool saving = false;
-    bool success = false;
-    String? errorText;
-    bool carModelError = false;
-    bool carNumberError = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      // Bounds the sheet so the Column below can give its fields area a
-      // Flexible/scrollable region while pinning the Save button in a
-      // fixed footer that's never pushed off-screen by the keyboard (see
-      // the comment on the outer Padding further down).
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
-      builder: (ctx) {
-        return StatefulBuilder(builder: (ctx, setSheetState) {
-          final isTwoWheeler = selectedVehicleType == 'two_wheeler';
-
-          final fields = <Widget>[
-            _sheetPickerField(
-              label: vehicleTypeLabels[selectedVehicleType]!,
-              onTap: () async {
-                final picked = await _showPickerSheet(
-                  title: 'Vehicle Type',
-                  options: vehicleTypeLabels.entries
-                      .map((e) => MapEntry(e.key, e.value))
-                      .toList(),
-                  selectedKey: selectedVehicleType,
-                );
-                if (picked != null && ctx.mounted) {
-                  setSheetState(() {
-                    selectedVehicleType = picked;
-                    if (!brandsByType[selectedVehicleType]!.contains(selectedBrand)) {
-                      selectedBrand = brandsByType[selectedVehicleType]!.first;
-                    }
-                  });
-                }
-              },
-            ),
-            _sheetPickerField(
-              label: selectedBrand,
-              onTap: () async {
-                final picked = await _showPickerSheet(
-                  title: 'Brand',
-                  options: brandsByType[selectedVehicleType]!
-                      .map((b) => MapEntry(b, b))
-                      .toList(),
-                  selectedKey: selectedBrand,
-                );
-                if (picked != null && ctx.mounted) {
-                  setSheetState(() => selectedBrand = picked);
-                }
-              },
-            ),
-            _sheetField(
-              carModelController,
-              isTwoWheeler ? 'Two Wheeler Model' : 'Car Model',
-              isTwoWheeler ? Icons.two_wheeler_outlined : Icons.directions_car_outlined,
-              focusNode: carModelFocus,
-              hasError: carModelError,
-              onChanged: (_) {
-                if (carModelError) setSheetState(() => carModelError = false);
-              },
-            ),
-            _sheetField(
-              carNumberController,
-              isTwoWheeler ? 'Two Wheeler Number' : 'Car Number',
-              Icons.badge_outlined,
-              focusNode: carNumberFocus,
-              allCaps: true,
-              hasError: carNumberError,
-              onChanged: (_) {
-                if (carNumberError) setSheetState(() => carNumberError = false);
-              },
-            ),
-          ];
-
-          final saveButton = GestureDetector(
-            onTap: saving ? null : () async {
-              final modelEmpty = carModelController.text.trim().isEmpty;
-              final numberEmpty = carNumberController.text.trim().isEmpty;
-
-              if (modelEmpty || numberEmpty) {
-                setSheetState(() {
-                  carModelError = modelEmpty;
-                  carNumberError = numberEmpty;
-                });
-                if (modelEmpty) {
-                  carModelFocus.requestFocus();
-                } else {
-                  carNumberFocus.requestFocus();
-                }
-                return;
-              }
-
-              setSheetState(() {
-                saving = true;
-                errorText = null;
-              });
-
-              try {
-                await Supabase.instance.client.from('vehicles').update({
-                  'vehicle_type': selectedVehicleType,
-                  'car_brand': selectedBrand,
-                  'car_model': carModelController.text.trim(),
-                  'car_number': carNumberController.text.trim().toUpperCase(),
-                }).eq('id', vehicle['id']);
-
-                if (ctx.mounted) setSheetState(() {
-                  saving = false;
-                  success = true;
-                });
-
-                // Let the checkmark register before the sheet closes.
-                await Future.delayed(const Duration(milliseconds: 550));
-
-                if (!mounted) return;
-                // The sheet may have been swiped away during the save — popping
-                // with its dead context would close this screen instead.
-                if (ctx.mounted) Navigator.pop(ctx);
-                await fetchVehicles();
-                vehicleChangeBus.notifyVehicleUpdated();
-
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Row(
-                      children: [
-                        Icon(Icons.check_circle_outline_rounded, color: Colors.white),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Vehicle updated successfully!',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                      ],
-                    ),
-                    backgroundColor: Colors.green.shade700,
-                    elevation: 6,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    margin: const EdgeInsets.all(16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    behavior: SnackBarBehavior.floating,
-                    duration: const Duration(seconds: 3),
-                  ),
-                );
-              } catch (e) {
-                if (!mounted) return;
-                final errorMessage = ErrorHandler.getUserMessage(e);
-                if (ctx.mounted) setSheetState(() {
-                  saving = false;
-                  errorText = errorMessage;
-                });
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              width: double.infinity,
-              height: 60,
-              decoration: BoxDecoration(
-                color: success
-                    ? Colors.green.shade600
-                    : (saving ? _highlightYellow.withOpacity(0.6) : _highlightYellow),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: success
-                      ? const Icon(Icons.check_rounded, key: ValueKey('check'), color: Colors.white, size: 28)
-                      : saving
-                          ? SizedBox(
-                              key: const ValueKey('spinner'),
-                              width: 24, height: 24,
-                              child: CircularProgressIndicator(color: AppColors.onAccentDark, strokeWidth: 2.5),
-                            )
-                          : Text(
-                              'SAVE CHANGES',
-                              key: const ValueKey('label'),
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.onAccentDark),
-                            ),
-                ),
-              ),
-            ),
-          );
-
-          // The keyboard shrinks the sheet's available height from the
-          // bottom, not the top — pushing this whole Padding up by
-          // viewInsets.bottom (rather than padding *inside* a scroll view)
-          // keeps the fixed footer glued just above the keyboard instead
-          // of being carried off past the bottom of the visible area.
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.surfaceRaised,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Container(
-                      width: 44, height: 5,
-                      decoration: BoxDecoration(
-                        color: AppColors.line,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.blue.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Icon(Icons.edit_rounded, color: Colors.blue.shade600, size: 20),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                'Edit Vehicle',
-                                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.txt),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-                          for (int i = 0; i < fields.length; i++) ...[
-                            _StaggerFadeIn(index: i, child: fields[i]),
-                            const SizedBox(height: 16),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                    child: Column(
-                      children: [
-                        // Shown right inside the sheet — a SnackBar tied to
-                        // the page underneath would render behind this
-                        // still-open modal and never actually be seen.
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: errorText == null
-                              ? const SizedBox.shrink(key: ValueKey('no-error'))
-                              : Padding(
-                                  key: const ValueKey('error'),
-                                  padding: const EdgeInsets.only(bottom: 14),
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: Colors.red.withOpacity(0.35)),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.error_outline_rounded, color: Colors.red.shade400, size: 18),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            errorText ?? '',
-                                            style: TextStyle(color: Colors.red.shade400, fontSize: 13, fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        saveButton,
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        });
-      },
-    );
-  }
-
-  /// Styled to match [_sheetField] so it reads as the same kind of form
-  /// row, but tappable instead of a text field — opens [_showPickerSheet]
-  /// instead of a DropdownButton menu (see the comment where this is used
-  /// for why).
-  /// Car / Bike as two big tappable cards.
-  Widget _typeToggle({required String selected, required ValueChanged<String> onChanged}) {
-    Widget card(String key, IconData icon, String label) {
-      final on = selected == key;
-      return Expanded(
-        child: GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onChanged(key);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            height: 86,
-            decoration: BoxDecoration(
-              color: on ? AppColors.accent.withOpacity(0.14) : AppColors.surfaceSunken,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? AppColors.accent : AppColors.line, width: on ? 2 : 1),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedScale(
-                  scale: on ? 1.12 : 1,
-                  duration: const Duration(milliseconds: 240),
-                  child: Icon(icon, size: 32, color: on ? AppColors.accent : AppColors.mut),
-                ),
-                const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label,
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800, color: on ? AppColors.txt : AppColors.mut)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+    if (!await hasContactDetails()) {
+      if (!mounted) return;
+      if (!await requireContactDetails(context)) return;
+      if (!mounted) return;
     }
-
-    return Row(
-      children: [
-        card('four_wheeler', Icons.directions_car_rounded, 'Car'),
-        const SizedBox(width: 12),
-        card('two_wheeler', Icons.two_wheeler_rounded, 'Bike / Scooter'),
-      ],
-    );
+    fetchVehicles();
+    await _openAddVehicleSheetNow();
   }
 
-  /// Brand as chips — one tap instead of opening a list.
-  Widget _brandChips({
-    required List<String> brands,
-    required String selected,
-    required ValueChanged<String> onPick,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 10),
-          child: Text('Brand', style: TextStyle(color: AppColors.mut, fontSize: 14, fontWeight: FontWeight.w700)),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final b in brands)
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onPick(b);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: b == selected ? AppColors.accent : AppColors.surfaceSunken,
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: b == selected ? AppColors.accent : AppColors.line),
-                  ),
-                  child: Text(
-                    b,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: b == selected ? AppColors.onAccentDark : AppColors.txt,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _sheetPickerField({required String label, required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceSunken,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(label, style: TextStyle(color: AppColors.txt)),
-            ),
-            Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.txt),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// A plain bottom sheet listing [options] (key, display label) with the
-  /// current [selectedKey] checked — returns the picked key, or null if
-  /// dismissed without choosing. Used in place of DropdownButton for the
-  /// Add Vehicle sheet's pickers.
-  Future<String?> _showPickerSheet({
-    required String title,
-    required List<MapEntry<String, String>> options,
-    required String selectedKey,
-  }) {
-    return showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppColors.surfaceRaised,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      // Brand lists run to 20 entries — without a height cap the sheet just
-      // kept growing past the screen and overflowed instead of scrolling.
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
-      builder: (ctx) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Container(
-                width: 44, height: 5,
-                decoration: BoxDecoration(
-                  color: AppColors.line,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    title,
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.txt),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: options.map((opt) => ListTile(
-                          title: Text(opt.value, style: TextStyle(color: AppColors.txt)),
-                          trailing: opt.key == selectedKey
-                              ? const Icon(Icons.check_rounded, color: _highlightYellow)
-                              : null,
-                          onTap: () => Navigator.pop(ctx, opt.key),
-                        )).toList(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
+  /// Brand → model → number plate (lib/widgets/vehicle_form_sheet.dart).
+  Future<void> _openAddVehicleSheetNow() async {
+    String? addedId;
+    await showVehicleFormSheet(
+      context,
+      initialType: widget.addVehicleType,
+      onSave: (result) async {
+        final supabase = Supabase.instance.client;
+        final user = supabase.auth.currentUser;
+        if (user == null) return 'Please sign in again to add your vehicle.';
+        try {
+          final inserted = await supabase
+              .from('vehicles')
+              .insert({'user_id': user.id, ...result.toRow()})
+              .select()
+              .single();
+          addedId = inserted['id']?.toString();
+        } catch (e) {
+          return ErrorHandler.getUserMessage(e);
+        }
+        // Make it the active vehicle. Not treated as a failure: the vehicle
+        // is already saved, and "try again" would add it a second time.
+        try {
+          final existing = await supabase.from('profiles').select('id').eq('id', user.id).maybeSingle();
+          if (existing == null) {
+            final meta = user.userMetadata ?? const <String, dynamic>{};
+            final name = (meta['full_name'] ?? meta['name'] ?? _profileName).toString().trim();
+            await supabase.from('profiles').insert({
+              'id': user.id,
+              'name': name,
+              'email': user.email,
+              'active_vehicle_id': addedId,
+            });
+          } else {
+            await supabase.from('profiles').update({'active_vehicle_id': addedId}).eq('id', user.id);
+          }
+        } catch (e) {
+          debugPrint('Could not set the active vehicle: $e');
+        }
+        return null;
       },
+    );
+
+    // Runs even if the sheet was swiped away while saving.
+    final id = addedId;
+    if (id == null || !mounted) return;
+    await fetchVehicles();
+    vehicleChangeBus.notifyVehicleUpdated();
+    if (!mounted) return;
+    if (widget.returnAddedVehicle) {
+      // Back to checkout with the new vehicle.
+      Navigator.pop(context, id);
+      return;
+    }
+    _showVehicleSavedSnack('Vehicle added');
+  }
+
+  /// Same sheet, opened on the number-plate step with everything filled in.
+  /// Reachable via the pencil icon on each vehicle tile below.
+  Future<void> _editVehicleSheet(Map<String, dynamic> vehicle) async {
+    bool saved = false;
+    await showVehicleFormSheet(
+      context,
+      existing: vehicle,
+      onSave: (result) async {
+        try {
+          await Supabase.instance.client.from('vehicles').update(result.toRow()).eq('id', vehicle['id']);
+          saved = true;
+          return null;
+        } catch (e) {
+          return ErrorHandler.getUserMessage(e);
+        }
+      },
+    );
+    if (!saved || !mounted) return;
+    await fetchVehicles();
+    vehicleChangeBus.notifyVehicleUpdated();
+    if (!mounted) return;
+    _showVehicleSavedSnack('Vehicle updated');
+  }
+
+  void _showVehicleSavedSnack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_outline_rounded, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.green.shade700,
+        elevation: 6,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        margin: const EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+      ),
     );
   }
 
@@ -1820,7 +1087,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? '${v['id']}' == _activeVehicleId
         : identical(v, vehicles.first);
     final photo = (v['photo_url'] as String?) ?? '';
-    final number = (v['car_number'] ?? '').toString().toUpperCase();
+    final number = PlateNumber.format((v['car_number'] ?? '').toString());
 
     return _PressScale(
       onTap: () {
@@ -2177,33 +1444,6 @@ class _DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DashedBorderPainter old) => old.color != color || old.radius != radius;
-}
-
-/// Fades + rises a field into place. Each successive [index] takes slightly
-/// longer to finish, so a column of these started at once reads as a gentle
-/// top-to-bottom cascade rather than everything popping in together.
-class _StaggerFadeIn extends StatelessWidget {
-  const _StaggerFadeIn({required this.index, required this.child});
-
-  final int index;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 320 + index * 70),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(
-          offset: Offset(0, (1 - value) * 16),
-          child: child,
-        ),
-      ),
-      child: child,
-    );
-  }
 }
 
 /// Forces everything typed or pasted into a field to capitals, keeping the

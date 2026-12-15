@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/vehicle.dart';
 import '../theme/app_colors.dart';
+import '../constants/vehicle_catalog.dart';
 
 class VehicleCard extends StatefulWidget {
   const VehicleCard({
@@ -353,15 +354,18 @@ class _LicensePlate extends StatelessWidget {
             Flexible(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                child: Text(
-                  number.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
-                    color: Colors.black,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    PlateNumber.format(number),
+                    maxLines: 1,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: Colors.black,
+                    ),
                   ),
                 ),
               ),

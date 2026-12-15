@@ -9,12 +9,15 @@ import '../services/payment_service_factory.dart';
 import '../theme/app_colors.dart';
 import '../services/contact_settings.dart';
 
-/// Add-ons the garage asked for on one booking, shown inside that booking's
-/// tile on the vehicle dashboard:
-///  • Requested → a pulsing "ADD-ON REQUESTED" banner; tap → popup to
-///    Approve & Pay (Razorpay, the garage's price) or Reject (reason / call).
-///  • Paid      → listed as a sub-order under the booking.
-///  • Rejected  → a small "you rejected" line.
+/// Add-ons the garage / washer asked for on one booking, shown inside that
+/// booking's tile on the vehicle dashboard:
+///  • Waiting (Requested) → a card with every add-on: Reject or Pay ₹X each,
+///    plus "Pay all" when 2 or more are waiting. Paying asks: online now, or
+///    at delivery (cash / UPI when the vehicle is returned).
+///  • Pay at delivery (Approved + payment_method 'cod') → listed with the
+///    amount to pay, and "Pay online now instead".
+///  • Paid / Free → listed as sub-orders under the booking.
+///  • Rejected    → a small "you rejected" line.
 /// Shows nothing when there are no add-ons (or for roadside bookings).
 class BookingAddons extends StatefulWidget {
   const BookingAddons({super.key, required this.booking});
@@ -63,12 +66,17 @@ class _BookingAddonsState extends State<BookingAddons> {
     }
   }
 
-  Future<void> _open(Map<String, dynamic> addon) async {
+  Future<void> _review(
+    List<Map<String, dynamic>> addons, {
+    bool reject = false,
+    bool allowCod = true,
+  }) async {
+    if (addons.isEmpty) return;
     HapticFeedback.selectionClick();
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => AddonReviewDialog(addon: addon),
+      builder: (_) => AddonReviewDialog(addons: addons, startWithReject: reject, allowCod: allowCod),
     );
     _load();
   }
@@ -77,8 +85,9 @@ class _BookingAddonsState extends State<BookingAddons> {
   Widget build(BuildContext context) {
     if (_isRoadside || _addons.isEmpty) return const SizedBox.shrink();
 
-    final open = _addons.where((a) => a['status'] == 'Requested' || a['status'] == 'Approved').toList();
-    // Paid add-ons and ₹0 ones the garage did for free.
+    final waiting = _addons.where(isAddonWaiting).toList();
+    final atDelivery = _addons.where(isAddonPayAtDelivery).toList();
+    // Paid add-ons and ₹0 ones the team did for free.
     final paid = _addons.where((a) => a['status'] == 'Paid' || a['status'] == 'Free').toList();
     final rejected = _addons.where((a) => a['status'] == 'Rejected').toList();
 
@@ -87,8 +96,20 @@ class _BookingAddonsState extends State<BookingAddons> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final a in open) ...[
-            _RequestedBanner(addon: a, onTap: () => _open(a)),
+          if (waiting.isNotEmpty) ...[
+            _WaitingCard(
+              addons: waiting,
+              onPay: (a) => _review([a]),
+              onReject: (a) => _review([a], reject: true),
+              onPayAll: waiting.length > 1 ? () => _review(waiting) : null,
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (atDelivery.isNotEmpty) ...[
+            _PayAtDeliveryCard(
+              addons: atDelivery,
+              onPayOnline: () => _review(atDelivery, allowCod: false),
+            ),
             const SizedBox(height: 10),
           ],
           if (paid.isNotEmpty) _SubOrders(addons: paid),
@@ -115,94 +136,395 @@ class _BookingAddonsState extends State<BookingAddons> {
   }
 }
 
+// ── Status helpers ───────────────────────────────────────────────────────
+
+bool _isCod(Map<String, dynamic> a) => (a['payment_method'] ?? '').toString() == 'cod';
+
+/// Waiting for the customer to approve and choose how to pay.
+bool isAddonWaiting(Map<String, dynamic> a) =>
+    a['status'] == 'Requested' || (a['status'] == 'Approved' && !_isCod(a));
+
+/// Approved, to be paid by cash / UPI when the vehicle is returned.
+bool isAddonPayAtDelivery(Map<String, dynamic> a) => a['status'] == 'Approved' && _isCod(a);
+
+int _amount(Map<String, dynamic> a) {
+  final p = a['price'];
+  if (p is num) return p.round();
+  return num.tryParse('${p ?? ''}')?.round() ?? 0;
+}
+
 String _price(Map<String, dynamic> a) {
-  if (a['status'] == 'Free' || a['price'] == 0) return 'FREE';
+  if (a['status'] == 'Free' || _amount(a) == 0) return 'FREE';
   final p = (a['package_price'] ?? '').toString();
   if (p.isNotEmpty) return p;
-  return '₹${a['price'] ?? ''}';
+  return _rupees(_amount(a));
 }
+
+/// ₹1,23,456 — Indian digit grouping.
+String _rupees(int amount) {
+  final digits = amount.abs().toString();
+  String grouped;
+  if (digits.length <= 3) {
+    grouped = digits;
+  } else {
+    final last3 = digits.substring(digits.length - 3);
+    var rest = digits.substring(0, digits.length - 3);
+    final parts = <String>[];
+    while (rest.length > 2) {
+      parts.insert(0, rest.substring(rest.length - 2));
+      rest = rest.substring(0, rest.length - 2);
+    }
+    if (rest.isNotEmpty) parts.insert(0, rest);
+    grouped = '${parts.join(',')},$last3';
+  }
+  return '${amount < 0 ? '-' : ''}₹$grouped';
+}
+
+String _whoOf(List<Map<String, dynamic>> addons) =>
+    addons.isNotEmpty && addons.every((a) => a['washer_id'] != null) ? 'washer' : 'garage';
 
 const Color _kBlue = Color(0xFF1E5EFF);
 const Color _kBlueDark = Color(0xFF123A9E);
 const Color _kYellow = Color(0xFFFFD23F);
+const Color _kGreen = Color(0xFF1FAA59);
+const Color _kRed = Color(0xFFE5484D);
+const Color _kGold = Color(0xFFD4A017);
 
-/// "ADD-ON REQUESTED" — blue with yellow text, gently glowing.
-class _RequestedBanner extends StatefulWidget {
-  const _RequestedBanner({required this.addon, required this.onTap});
+// ── Waiting add-ons: Reject / Pay each, or Pay all ─────────────────────────
 
-  final Map<String, dynamic> addon;
-  final VoidCallback onTap;
+class _WaitingCard extends StatefulWidget {
+  const _WaitingCard({
+    required this.addons,
+    required this.onPay,
+    required this.onReject,
+    required this.onPayAll,
+  });
+
+  final List<Map<String, dynamic>> addons;
+  final ValueChanged<Map<String, dynamic>> onPay;
+  final ValueChanged<Map<String, dynamic>> onReject;
+  final VoidCallback? onPayAll;
 
   @override
-  State<_RequestedBanner> createState() => _RequestedBannerState();
+  State<_WaitingCard> createState() => _WaitingCardState();
 }
 
-class _RequestedBannerState extends State<_RequestedBanner> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
+class _WaitingCardState extends State<_WaitingCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _glow =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
 
   @override
   void dispose() {
-    _c.dispose();
+    _glow.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final a = widget.addon;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, child) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [_kBlue, _kBlueDark]),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _kYellow.withOpacity(0.55)),
-            boxShadow: [
-              BoxShadow(color: _kBlue.withOpacity(0.25 + 0.25 * _c.value), blurRadius: 12 + 8 * _c.value),
-            ],
-          ),
-          child: child,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: _kYellow.withOpacity(0.18), shape: BoxShape.circle),
-              child: const Icon(Icons.add_task_rounded, color: _kYellow, size: 19),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'ADD-ON REQUESTED',
-                    style: TextStyle(color: _kYellow, fontSize: 12.5, fontWeight: FontWeight.w900, letterSpacing: 0.9),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${a['package_name'] ?? 'Extra work'} · ${_price(a)}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.25),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Tap to approve or reject',
-                    style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded, color: _kYellow),
+    final addons = widget.addons;
+    final count = addons.length;
+    final total = addons.fold<int>(0, (sum, a) => sum + _amount(a));
+    final who = _whoOf(addons);
+
+    return AnimatedBuilder(
+      animation: _glow,
+      builder: (_, child) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _kBlue.withOpacity(0.55 + 0.35 * _glow.value), width: 1.6),
+          boxShadow: [
+            BoxShadow(color: _kBlue.withOpacity(0.10 + 0.14 * _glow.value), blurRadius: 10 + 8 * _glow.value),
           ],
         ),
+        child: child,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header strip
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(colors: [_kBlue, _kBlueDark]),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16.4)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.add_task_rounded, color: _kYellow, size: 19),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    count == 1 ? 'ADD-ON FROM YOUR ${who.toUpperCase()}' : '$count ADD-ONS FROM YOUR ${who.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _kYellow,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Waiting for you',
+                  style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < count; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _WaitingRow(
+                    addon: addons[i],
+                    onOpen: () => widget.onPay(addons[i]),
+                    onPay: () => widget.onPay(addons[i]),
+                    onReject: () => widget.onReject(addons[i]),
+                  ),
+                ],
+                if (widget.onPayAll != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 50,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _kYellow,
+                        foregroundColor: _kBlueDark,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: widget.onPayAll,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Pay all $count add-ons · ${_rupees(total)}',
+                          maxLines: 1,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WaitingRow extends StatelessWidget {
+  const _WaitingRow({
+    required this.addon,
+    required this.onOpen,
+    required this.onPay,
+    required this.onReject,
+  });
+
+  final Map<String, dynamic> addon;
+  final VoidCallback onOpen;
+  final VoidCallback onPay;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = addon;
+    final description = (a['description'] ?? '').toString().trim();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSunken,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpen,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (a['package_name'] ?? 'Extra work').toString(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: AppColors.txt, fontSize: 14.5, fontWeight: FontWeight.w800, height: 1.25),
+                      ),
+                      if (description.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: AppColors.mut, fontSize: 12.5, height: 1.3),
+                        ),
+                      ],
+                      if ((a['image_path'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(Icons.photo_outlined, size: 14, color: AppColors.mut),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Photo attached · tap to see',
+                                style: TextStyle(color: AppColors.mut, fontSize: 11.5, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  _price(a),
+                  style: const TextStyle(color: _kGold, fontSize: 16, fontWeight: FontWeight.w900),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 42,
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kRed,
+                      side: BorderSide(color: _kRed.withOpacity(0.7)),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: onReject,
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Reject', maxLines: 1, style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 3,
+                child: SizedBox(
+                  height: 42,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _kBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: onPay,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Pay ${_price(a)}',
+                        maxLines: 1,
+                        style: const TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Approved, pay at delivery ──────────────────────────────────────────────
+
+class _PayAtDeliveryCard extends StatelessWidget {
+  const _PayAtDeliveryCard({required this.addons, required this.onPayOnline});
+
+  final List<Map<String, dynamic>> addons;
+  final VoidCallback onPayOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = addons.fold<int>(0, (sum, a) => sum + _amount(a));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSunken,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _kGold.withOpacity(0.55)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.payments_outlined, size: 16, color: _kGold),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'APPROVED · PAY AT DELIVERY',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.mut, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.9),
+                ),
+              ),
+            ],
+          ),
+          for (final a in addons) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    (a['package_name'] ?? 'Add-on').toString(),
+                    style: TextStyle(color: AppColors.txt, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.3),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _price(a),
+                  style: const TextStyle(color: _kGold, fontSize: 13.5, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            addons.length == 1
+                ? 'Pay by cash or UPI when your vehicle is returned.'
+                : 'Pay ${_rupees(total)} by cash or UPI when your vehicle is returned.',
+            style: TextStyle(color: AppColors.mut, fontSize: 12.5, height: 1.35),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: onPayOnline,
+              style: TextButton.styleFrom(
+                foregroundColor: _kBlue,
+                padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
+              ),
+              icon: const Icon(Icons.credit_card_rounded, size: 18),
+              label: const Text('Pay online now instead', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -252,18 +574,18 @@ class _SubOrders extends StatelessWidget {
                   children: [
                     Text(
                       _price(a),
-                      style: const TextStyle(color: Color(0xFFD4A017), fontSize: 13.5, fontWeight: FontWeight.w800),
+                      style: const TextStyle(color: _kGold, fontSize: 13.5, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 3),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1FAA59).withOpacity(0.15),
+                        color: _kGreen.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         a['status'] == 'Free' ? 'FREE' : 'PAID',
-                        style: const TextStyle(color: Color(0xFF1FAA59), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+                        style: const TextStyle(color: _kGreen, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.8),
                       ),
                     ),
                   ],
@@ -277,14 +599,25 @@ class _SubOrders extends StatelessWidget {
   }
 }
 
-// ── Popup: approve & pay / reject ────────────────────────────────────────
+// ── Popup: approve (pay online / at delivery) or reject ────────────────────
 
-enum _View { review, paying, reject, rejecting, paid, rejected }
+enum _View { review, paying, savingCod, reject, rejecting, paid, cod, rejected }
 
+/// One add-on (with its photo, description and Reject) or several ("Pay
+/// all"). The customer picks how to pay: online now (one Razorpay checkout
+/// for the total) or at delivery. [allowCod] is false when the add-ons are
+/// already "pay at delivery" and the customer chose to pay online instead.
 class AddonReviewDialog extends StatefulWidget {
-  const AddonReviewDialog({super.key, required this.addon});
+  const AddonReviewDialog({
+    super.key,
+    required this.addons,
+    this.startWithReject = false,
+    this.allowCod = true,
+  });
 
-  final Map<String, dynamic> addon;
+  final List<Map<String, dynamic>> addons;
+  final bool startWithReject;
+  final bool allowCod;
 
   static String get kSupportPhone => ContactSettings.phone;
 
@@ -293,21 +626,28 @@ class AddonReviewDialog extends StatefulWidget {
 }
 
 class _AddonReviewDialogState extends State<AddonReviewDialog> {
-  _View _view = _View.review;
+  late _View _view = widget.startWithReject && _single ? _View.reject : _View.review;
   String? _error;
   String? _imageUrl;
   String? _intentId;
   final _reason = TextEditingController();
 
-  Map<String, dynamic> get a => widget.addon;
+  List<Map<String, dynamic>> get _list => widget.addons;
+  bool get _single => widget.addons.length == 1;
+  Map<String, dynamic> get a => widget.addons.first;
+  List<String> get _ids => [for (final x in _list) x['id'].toString()];
+  int get _total => _list.fold<int>(0, (sum, x) => sum + _amount(x));
+  String get _totalText => _single ? _price(a) : _rupees(_total);
 
   /// Added by the washer (doorstep wash) or by the garage.
-  String get _who => a['washer_id'] != null ? 'washer' : 'garage';
+  String get _who => _whoOf(_list);
+
+  String get _what => _single ? (a['package_name'] ?? 'The add-on').toString() : '${_list.length} add-ons';
 
   @override
   void initState() {
     super.initState();
-    _loadImage();
+    if (_single) _loadImage();
   }
 
   @override
@@ -326,8 +666,8 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
     } catch (_) {}
   }
 
-  // ── Approve & pay ──
-  Future<void> _approveAndPay() async {
+  // ── Pay online now ──
+  Future<void> _payOnline() async {
     setState(() {
       _view = _View.paying;
       _error = null;
@@ -335,7 +675,7 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
 
     final CreateResult created;
     try {
-      created = await BookingApi.addonCreate(a['id'].toString());
+      created = await BookingApi.addonCreate(_ids);
     } catch (e) {
       _back(e is BookingApiException ? e.message : 'Couldn\'t start the payment. Please try again.');
       return;
@@ -375,7 +715,7 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
           signature: result.signature!,
         );
         if (r.booked) {
-          _done();
+          _done(_View.paid);
           return;
         }
       } catch (_) {}
@@ -386,7 +726,7 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
       for (var i = 0; i < 6; i++) {
         try {
           if ((await BookingApi.status(intentId)).booked) {
-            _done();
+            _done(_View.paid);
             return;
           }
         } catch (_) {}
@@ -400,11 +740,26 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
     });
   }
 
-  void _done() {
+  // ── Pay at delivery ──
+  Future<void> _payAtDelivery() async {
+    setState(() {
+      _view = _View.savingCod;
+      _error = null;
+    });
+    try {
+      await BookingApi.addonCod(_ids);
+    } catch (e) {
+      _back(e is BookingApiException ? e.message : 'Couldn\'t save that. Please try again.');
+      return;
+    }
+    _done(_View.cod);
+  }
+
+  void _done(_View view) {
     if (!mounted) return;
     HapticFeedback.mediumImpact();
     setState(() {
-      _view = _View.paid;
+      _view = view;
       _error = null;
     });
   }
@@ -417,7 +772,7 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
     });
   }
 
-  // ── Reject ──
+  // ── Reject (one add-on at a time) ──
   Future<void> _reject({required bool thenCall}) async {
     final typed = _reason.text.trim();
     if (!thenCall && typed.isEmpty) {
@@ -461,24 +816,27 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
   // ── UI ──
   @override
   Widget build(BuildContext context) {
-    final busy = _view == _View.paying || _view == _View.rejecting;
+    final busy = _view == _View.paying || _view == _View.savingCod || _view == _View.rejecting;
     return PopScope(
       canPop: !busy,
       child: Dialog(
         backgroundColor: AppColors.surfaceRaised,
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: _content(busy),
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _content(busy),
+                ),
               ),
             ),
           ),
@@ -492,9 +850,17 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
       case _View.paid:
         return _result(
           icon: Icons.check_circle_rounded,
-          color: const Color(0xFF1FAA59),
+          color: _kGreen,
           title: 'Approved & paid',
-          body: _error ?? 'Thanks! ${a['package_name'] ?? 'The add-on'} is added to your booking. The $_who has been told to go ahead.',
+          body: _error ??
+              'Thanks! $_what ${_single ? 'is' : 'are'} added to your booking. The $_who has been told to go ahead.',
+        );
+      case _View.cod:
+        return _result(
+          icon: Icons.verified_rounded,
+          color: _kGreen,
+          title: 'Approved · pay at delivery',
+          body: 'The $_who has been told to go ahead. Pay $_totalText by cash or UPI when your vehicle is returned.',
         );
       case _View.rejected:
         return _result(
@@ -514,14 +880,15 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(color: _kBlue, borderRadius: BorderRadius.circular(20)),
-            child: const Text(
-              'ADD-ON REQUESTED',
-              style: TextStyle(color: _kYellow, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+            child: Text(
+              _single ? 'ADD-ON' : '${_list.length} ADD-ONS',
+              style: const TextStyle(color: _kYellow, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.8),
             ),
           ),
           const Spacer(),
           if (!busy)
             IconButton(
+              tooltip: 'Close',
               visualDensity: VisualDensity.compact,
               onPressed: () => Navigator.of(context).pop(),
               icon: Icon(Icons.close_rounded, color: AppColors.mut),
@@ -529,6 +896,18 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
         ],
       ),
       const SizedBox(height: 10),
+      if (_single) ..._singleDetails() else ..._bundleDetails(),
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        Text(_error!, style: const TextStyle(color: _kRed, fontSize: 13, height: 1.35)),
+      ],
+      const SizedBox(height: 16),
+      if (_view == _View.reject || _view == _View.rejecting) ..._rejectForm() else ..._payButtons(),
+    ];
+  }
+
+  List<Widget> _singleDetails() {
+    return [
       if ((a['image_path'] ?? '').toString().isNotEmpty) ...[
         ClipRRect(
           borderRadius: BorderRadius.circular(14),
@@ -565,74 +944,141 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
         ),
       ],
       const SizedBox(height: 14),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceSunken,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.line),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text('Price set by the $_who', style: TextStyle(color: AppColors.mut, fontSize: 13)),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              _price(a),
-              style: const TextStyle(color: Color(0xFFD4A017), fontSize: 20, fontWeight: FontWeight.w900),
-            ),
-          ],
-        ),
-      ),
-      if (_error != null) ...[
-        const SizedBox(height: 12),
-        Text(_error!, style: const TextStyle(color: Color(0xFFE5484D), fontSize: 13, height: 1.35)),
-      ],
-      const SizedBox(height: 16),
-      if (_view == _View.reject || _view == _View.rejecting) ..._rejectForm() else ..._reviewButtons(),
+      _priceBox('Price set by the $_who', _price(a)),
     ];
   }
 
-  List<Widget> _reviewButtons() {
-    final paying = _view == _View.paying;
+  List<Widget> _bundleDetails() {
     return [
-      SizedBox(
-        height: 52,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF1FAA59),
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-          onPressed: paying ? null : _approveAndPay,
-          child: paying
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'APPROVE & PAY ${_price(a)}',
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 0.4),
-                  ),
+      Text(
+        'Approve all ${_list.length} add-ons',
+        style: TextStyle(color: AppColors.txt, fontSize: 18, fontWeight: FontWeight.w800, height: 1.25),
+      ),
+      const SizedBox(height: 12),
+      for (final x in _list)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(Icons.check_rounded, size: 16, color: AppColors.mut),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  (x['package_name'] ?? 'Add-on').toString(),
+                  style: TextStyle(color: AppColors.txt, fontSize: 14, fontWeight: FontWeight.w700, height: 1.3),
                 ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _price(x),
+                style: TextStyle(color: AppColors.txt, fontSize: 14, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
         ),
+      const SizedBox(height: 4),
+      _priceBox('Total', _rupees(_total)),
+    ];
+  }
+
+  Widget _priceBox(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSunken,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TextStyle(color: AppColors.mut, fontSize: 13))),
+          const SizedBox(width: 8),
+          Text(value, style: const TextStyle(color: _kGold, fontSize: 20, fontWeight: FontWeight.w900)),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _payButtons() {
+    final paying = _view == _View.paying;
+    final savingCod = _view == _View.savingCod;
+    final busy = paying || savingCod;
+    return [
+      Text(
+        'How would you like to pay?',
+        style: TextStyle(color: AppColors.txt, fontSize: 14.5, fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 10),
       SizedBox(
-        height: 48,
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFFE5484D),
-            side: const BorderSide(color: Color(0xFFE5484D)),
+        height: 52,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: _kGreen,
+            foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
-          onPressed: paying ? null : () => setState(() {
-            _view = _View.reject;
-            _error = null;
-          }),
-          child: const Text('REJECT', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+          onPressed: busy ? null : _payOnline,
+          icon: paying
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+              : const Icon(Icons.credit_card_rounded, size: 20),
+          label: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'PAY ONLINE NOW · $_totalText',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: 0.3),
+            ),
+          ),
         ),
       ),
+      if (widget.allowCod) ...[
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 52,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.txt,
+              side: BorderSide(color: AppColors.txt.withOpacity(0.55), width: 1.4),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: busy ? null : _payAtDelivery,
+            icon: savingCod
+                ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: AppColors.txt))
+                : const Icon(Icons.payments_outlined, size: 20),
+            label: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'PAY AT DELIVERY · CASH OR UPI',
+                maxLines: 1,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Pay at delivery approves the work now. You pay when your vehicle is returned.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.mut, fontSize: 12, height: 1.35),
+        ),
+      ],
+      if (_single) ...[
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                    _view = _View.reject;
+                    _error = null;
+                  }),
+          style: TextButton.styleFrom(foregroundColor: _kRed),
+          child: const Text('Reject this add-on', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
     ];
   }
 
@@ -663,14 +1109,21 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
         height: 50,
         child: FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFE5484D),
+            backgroundColor: _kRed,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           onPressed: sending ? null : () => _reject(thenCall: false),
           child: sending
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-              : const Text('SEND REJECTION TO GARAGE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.4)),
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'SEND REJECTION TO ${_who.toUpperCase()}',
+                    maxLines: 1,
+                    style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.4),
+                  ),
+                ),
         ),
       ),
       const SizedBox(height: 10),
@@ -678,8 +1131,8 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
         height: 48,
         child: OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF1FAA59),
-            side: const BorderSide(color: Color(0xFF1FAA59)),
+            foregroundColor: _kGreen,
+            side: const BorderSide(color: _kGreen),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           onPressed: sending ? null : () => _reject(thenCall: true),
@@ -692,10 +1145,12 @@ class _AddonReviewDialogState extends State<AddonReviewDialog> {
       ),
       const SizedBox(height: 4),
       TextButton(
-        onPressed: sending ? null : () => setState(() {
-          _view = _View.review;
-          _error = null;
-        }),
+        onPressed: sending
+            ? null
+            : () => setState(() {
+                  _view = _View.review;
+                  _error = null;
+                }),
         child: Text('Back', style: TextStyle(color: AppColors.mut)),
       ),
     ];

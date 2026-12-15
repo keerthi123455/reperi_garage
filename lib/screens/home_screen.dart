@@ -150,26 +150,23 @@ class _HomeScreenState extends State<HomeScreen> {
   bool get _isActiveVehicleTwoWheeler => _activeVehicle?.isTwoWheeler ?? false;
 
   // ── "What do you ride?" (guests / no vehicle saved yet) ──────────────
-  // 'car' | 'bike' | 'both' — remembered on this device. With 'both', the
-  // Car | Bike switch below the card picks which packages show.
+  // 'car' | 'bike' — remembered on this device. (An older app version also
+  // had 'both'; that now reads as 'car'.)
   static const _ridePrefKey = 'home_ride_pref';
   String _ridePref = 'car';
-  String _bothView = 'car';
 
   Future<void> _loadRidePref() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final v = prefs.getString(_ridePrefKey);
       if (!mounted || v == null) return;
-      if (v == 'car' || v == 'bike' || v == 'both') setState(() => _ridePref = v);
+      if (v == 'bike') setState(() => _ridePref = 'bike');
     } catch (_) {}
   }
 
   Future<void> _setRidePref(String v) async {
-    setState(() {
-      _ridePref = v;
-      if (v != 'both') _bothView = v;
-    });
+    if (v != 'car' && v != 'bike') return;
+    setState(() => _ridePref = v);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_ridePrefKey, v);
@@ -181,9 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// follows the "What do you ride?" choice.
   bool get _showBikePackages {
     if (_vehicles.isNotEmpty) return _isActiveVehicleTwoWheeler;
-    if (_ridePref == 'bike') return true;
-    if (_ridePref == 'both') return _bothView == 'bike';
-    return false;
+    return _ridePref == 'bike';
   }
 
   // Settled slide + continuous drag/settle position for the two-wheeler
@@ -209,9 +204,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Looked up by filename rather than a hardcoded index, so this keeps
-    // pointing at the right slide even if kCoverflowBanners gets reordered.
-    final defaultBanner = kCoverflowBanners.indexOf(kDefaultCoverflowBanner);
+    // Looked up by the slide's asset name rather than a hardcoded index, so
+    // this keeps pointing at the right slide even if the CRM reorders the
+    // slides or uploads a new picture for it.
+    final defaultBanner = kCoverflowTapTargets.indexOf(kDefaultCoverflowBanner);
     if (defaultBanner >= 0) _selectedBanner = defaultBanner;
     _coverflowPosition = ValueNotifier(_selectedBanner.toDouble());
     _twoWheelerCoverflowPosition = ValueNotifier(_selectedTwoWheelerBanner.toDouble());
@@ -223,9 +219,9 @@ class _HomeScreenState extends State<HomeScreen> {
     // Fired whenever a vehicle's details are edited from anywhere else in
     // the app (My Garage, the vehicle dashboard) — re-pulls the fleet so
     // this screen's carousel reflects the change immediately, without
-    // needing to leave and come back. The profile name can change at the
-    // same time (the "Your Name" field lives in the same add-vehicle
-    // sheet), so it needs the same re-fetch-on-notify treatment — without
+    // needing to leave and come back. The profile name can change around
+    // the same time (it's asked once, just before the first vehicle is
+    // added), so it gets the same re-fetch-on-notify treatment — without
     // this, the drawer keeps showing a stale/generic name until the app
     // is fully restarted.
     vehicleChangeBus.addListener(_loadVehicles);
@@ -465,7 +461,11 @@ class _HomeScreenState extends State<HomeScreen> {
   // so they navigate regardless, falling back to an empty vehicle id/map
   // when there isn't one yet.
 
-  /// Maps a coverflow slide's image filename to the package screen it
+  /// Safe list lookup for the tap handlers ('' when out of range).
+  static String _at(List<String> list, int i) => i >= 0 && i < list.length ? list[i] : '';
+
+  /// Maps a coverflow slide's asset name (from kCoverflowTapTargets, not the
+  /// picture shown, which can be a CRM upload) to the package screen it
   /// opens. Tapping a slide that isn't already centered just brings it to
   /// center (see `BannerCoverflow.onSelect`) — this only fires for a
   /// second, deliberate tap on the slide that's already selected.
@@ -584,7 +584,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openAddVehicle() {
     Navigator.push(
       context,
-      premiumPageRoute((_) => const ProfileScreen(autoOpenAddVehicle: true)),
+      premiumPageRoute((_) => ProfileScreen(
+            autoOpenAddVehicle: true,
+            addVehicleType: _vehicles.isEmpty && _ridePref == 'bike' ? 'two_wheeler' : 'four_wheeler',
+          )),
     ).then((_) => _loadVehicles());
   }
 
@@ -964,13 +967,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             onChanged: _setRidePref,
                             onAddVehicle: _openAddVehicle,
                           ),
-                          if (_ridePref == 'both') ...[
-                            const SizedBox(height: 12),
-                            CarBikeSwitch(
-                              value: _bothView,
-                              onChanged: (v) => setState(() => _bothView = v),
-                            ),
-                          ],
                           const SizedBox(height: 10),
                         ] else
                           // VehicleCarousel already renders a "+ Add
@@ -1034,7 +1030,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 onPositionChanged: (p) =>
                                     _twoWheelerCoverflowPosition.value = p,
                                 onTapSelected: (i) => _openTwoWheelerCoverflowPackage(
-                                    kTwoWheelerCoverflowBanners[i]),
+                                    _at(kTwoWheelerCoverflowTapTargets, i)),
                               ),
                             ),
                           ),
@@ -1081,7 +1077,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 onSelect: (i) => setState(() => _selectedBanner = i),
                                 onPositionChanged: (p) => _coverflowPosition.value = p,
                                 onTapSelected: (i) =>
-                                    _openCoverflowPackage(kCoverflowBanners[i]),
+                                    _openCoverflowPackage(_at(kCoverflowTapTargets, i)),
                               ),
                             ),
                           ),
@@ -1114,7 +1110,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           ServiceBannerRow(
                             imagePaths: kServiceBanners,
-                            onTap: (i) => _openServiceBanner(kServiceBanners[i]),
+                            onTap: (i) => _openServiceBanner(_at(kServiceTapTargets, i)),
                           ),
                           const SizedBox(height: 16),
                         // Not `const` — its build() reads AppColors

@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/vehicle.dart';
 import '../theme/app_colors.dart';
+import '../constants/vehicle_catalog.dart';
 
 /// The hamburger-menu drawer opened from [AppHeader]'s menu button. Purely
 /// presentational — every action is a callback so all the navigation,
@@ -189,7 +190,7 @@ class _ProfileHeader extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    activeVehicle!.carNumber,
+                    PlateNumber.format(activeVehicle!.carNumber),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.manrope(
