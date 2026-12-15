@@ -104,39 +104,11 @@ class _PollutionScreenState extends State<PollutionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'How it works',
-                    style: GoogleFonts.manrope(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.txt,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const _StepTimeline(steps: [
-                    _Step(
-                      icon: Symbols.directions_car,
-                      text: 'Our person comes to your doorstep and picks up your car.',
-                    ),
-                    _Step(
-                      icon: Symbols.photo_camera,
-                      text: 'We send you a photo of it getting inspected.',
-                    ),
-                    _Step(
-                      icon: Symbols.verified,
-                      text: 'We deliver your car back with the pollution certificate.',
-                    ),
-                  ]),
-                  const SizedBox(height: 6),
-                  Text(
-                    "IT'S THAT SIMPLE",
-                    style: GoogleFonts.manrope(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                      color: AppColors.accent,
-                    ),
-                  ),
+                  // Solid card that stands apart from the page (black in
+                  // light mode, white in dark mode) so the 3 steps get read.
+                  // Built with isDark from AppColors each rebuild — not
+                  // const — so it flips when the theme toggles.
+                  _HowItWorksCard(isDark: AppColors.isDark),
                   const SizedBox(height: 26),
                   _PriceCard(
                     price: CatalogService.byKey(PollutionScreen._serviceKey)?.priceText ?? '',
@@ -241,38 +213,109 @@ class _BackButton extends StatelessWidget {
   }
 }
 
-class _Step {
-  const _Step({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-}
+/// "How it works" — 3 short, bold steps on a solid card.
+/// Light mode: black card, white text. Dark mode: the opposite (white card,
+/// black text), so it always stands out from the page. Gold numbers in both.
+/// No fixed heights: every line wraps, so large phone text sizes just make
+/// the card taller (never overflow).
+class _HowItWorksCard extends StatelessWidget {
+  const _HowItWorksCard({required this.isDark});
+  final bool isDark;
 
-/// Numbered steps connected by a thin vertical line, so the sequence
-/// reads as one continuous "handover" rather than three unrelated cards.
-class _StepTimeline extends StatelessWidget {
-  const _StepTimeline({required this.steps});
-  final List<_Step> steps;
+  static const _steps = [
+    'We pick up your car from your home.',
+    'We send you a photo of the test.',
+    'We bring your car back with the certificate.',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        for (var i = 0; i < steps.length; i++)
-          _StepRow(
-            index: i + 1,
-            step: steps[i],
-            isLast: i == steps.length - 1,
+    final bg = isDark ? Colors.white : AppColors.onAccentDark;
+    final fg = isDark ? AppColors.onAccentDark : Colors.white;
+    // Darker gold on the white card so the small caps stay readable.
+    final gold = isDark ? AppColors.accent2 : AppColors.accent;
+    final divider = isDark ? const Color(0xFFECE9E2) : const Color(0xFF2A2416);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: isDark ? Colors.white : const Color(0xFF3A3018)),
+        boxShadow: isDark
+            ? null
+            : const [BoxShadow(color: Color(0x2E12100B), blurRadius: 24, offset: Offset(0, 10))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'HOW IT WORKS',
+            style: GoogleFonts.manrope(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.8,
+              color: gold,
+            ),
           ),
-      ],
+          const SizedBox(height: 6),
+          Text(
+            '3 easy steps',
+            style: GoogleFonts.manrope(
+              fontSize: 25,
+              height: 1.2,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              color: fg,
+            ),
+          ),
+          const SizedBox(height: 22),
+          for (var i = 0; i < _steps.length; i++)
+            _StepRow(
+              index: i + 1,
+              text: _steps[i],
+              isLast: i == _steps.length - 1,
+              textColor: fg,
+            ),
+          const SizedBox(height: 18),
+          Container(height: 1, color: divider),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(Symbols.verified, fill: 1, size: 21, color: gold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'YOU STAY AT HOME',
+                  style: GoogleFonts.manrope(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: gold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
 
+/// One step: solid gold number, gold line down to the next number, and the
+/// step in big bold text.
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.index, required this.step, required this.isLast});
+  const _StepRow({
+    required this.index,
+    required this.text,
+    required this.isLast,
+    required this.textColor,
+  });
   final int index;
-  final _Step step;
+  final String text;
   final bool isLast;
+  final Color textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -283,29 +326,29 @@ class _StepRow extends StatelessWidget {
           Column(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 40,
+                height: 40,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withOpacity(0.14),
+                decoration: const BoxDecoration(
+                  color: AppColors.accent,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.accent, width: 1.4),
                 ),
                 child: Text(
                   '$index',
+                  textScaler: TextScaler.noScaling, // must fit the 40px circle
                   style: GoogleFonts.manrope(
-                    fontSize: 13,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
+                    color: AppColors.onAccentDark,
                   ),
                 ),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
-                    width: 1.4,
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    color: AppColors.line,
+                    width: 2.5,
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    color: AppColors.accent,
                   ),
                 ),
             ],
@@ -313,23 +356,15 @@ class _StepRow extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(top: 6, bottom: isLast ? 0 : 22),
-              child: Row(
-                children: [
-                  Icon(step.icon, size: 18, color: AppColors.mut),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      step.text,
-                      style: GoogleFonts.manrope(
-                        fontSize: 14,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.txt,
-                      ),
-                    ),
-                  ),
-                ],
+              padding: EdgeInsets.only(top: 6, bottom: isLast ? 2 : 24),
+              child: Text(
+                text,
+                style: GoogleFonts.manrope(
+                  fontSize: 19.5,
+                  height: 1.3,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                ),
               ),
             ),
           ),
