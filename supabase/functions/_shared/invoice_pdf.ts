@@ -83,19 +83,57 @@ export function computeTotals(lines: InvoiceLine[]) {
   return { groups, total, charges, discounts, taxable };
 }
 
-/** T-REPERI-26-27-<DDMMYYYY><h><mm><vehicle id> — Indian time, 12-hour clock. */
-export function invoiceNumber(at: Date, vehicleId: string): string {
+/** Short code made from a private value (an id), so nothing a customer sees
+ *  is a running number like "#16" that tells them how many bookings,
+ *  vehicles or customers we have. Same input → same code; letters + digits. */
+export function privateCode(input: string, len = 6): string {
+  const ALPHA = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // no I, L, O, U
+  const hash = (str: string, seed: number) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    // Final scramble so neighbours (15, 16, 17) get completely unrelated codes.
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return h >>> 0;
+  };
+  let out = "";
+  for (let k = 0; out.length < len; k++) {
+    let h = hash(`${k}|rp|${input}`, 0x811c9dc5 + k);
+    for (let i = 0; i < 6 && out.length < len; i++) {
+      out += ALPHA[h & 31];
+      h >>>= 5;
+    }
+  }
+  return out;
+}
+
+/** Indian date of a moment: { y, m, d } (bill numbers and the daily count use it). */
+export function istDay(at: Date): { y: number; m: number; d: number } {
   const ist = new Date(at.getTime() + 330 * 60000);
-  const y = ist.getUTCFullYear();
-  const m = ist.getUTCMonth() + 1;
-  const d = ist.getUTCDate();
-  const fyStart = m >= 4 ? y : y - 1; // financial year: April → March
-  const fy = `${String(fyStart % 100).padStart(2, "0")}-${String((fyStart + 1) % 100).padStart(2, "0")}`;
-  const h24 = ist.getUTCHours();
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  const mm = String(ist.getUTCMinutes()).padStart(2, "0");
-  const date = `${String(d).padStart(2, "0")}${String(m).padStart(2, "0")}${y}`;
-  return `T-REPERI-${fy}-${date}${h12}${mm}${vehicleId}`;
+  return { y: ist.getUTCFullYear(), m: ist.getUTCMonth() + 1, d: ist.getUTCDate() };
+}
+
+/** T-REPERI-<DDMMYY>-<NNNN> — the Indian date the bill is made, then that day's
+ *  bill count: the first bill of the day is 0001, the next 0002, and so on.
+ *  e.g. T-REPERI-111226-0001 */
+export function invoiceNumber(at: Date, seq: number): string {
+  const { y, m, d } = istDay(at);
+  const ddmmyy = `${String(d).padStart(2, "0")}${String(m).padStart(2, "0")}${String(y % 100).padStart(2, "0")}`;
+  return `T-REPERI-${ddmmyy}-${String(seq).padStart(4, "0")}`;
+}
+
+/** Backup only — used if the daily count can't be read (e.g. its SQL isn't set
+ *  up yet), so a bill is still made: T-REPERI-<DDMMYY>-X<6-char code>. */
+export function backupInvoiceNumber(at: Date, seed: string): string {
+  const { y, m, d } = istDay(at);
+  const ddmmyy = `${String(d).padStart(2, "0")}${String(m).padStart(2, "0")}${String(y % 100).padStart(2, "0")}`;
+  return `T-REPERI-${ddmmyy}-X${privateCode(`${seed}|${at.getTime()}`, 6)}`;
 }
 
 export function formatIstDate(iso: string, withTime = false): string {

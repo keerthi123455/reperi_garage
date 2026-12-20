@@ -278,6 +278,47 @@ th.num { text-align: right; }
   .kpi .value { font-size: 22px; }
   .kv dt { margin-top: 6px; }
 }
+/* ── Send notification ── */
+.nt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .nt-grid { grid-template-columns: 1fr; } }
+.nt-aud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
+@media (max-width: 700px) { .nt-aud { grid-template-columns: 1fr; } }
+.nt-aud-opt { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; display: block; background: var(--surface); }
+.nt-aud-opt.on { border-color: var(--brand); background: var(--brand-soft); }
+.nt-aud-t { font-weight: 800; display: flex; gap: 8px; align-items: center; }
+.nt-aud-d { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+.nt-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--faint); flex: none; box-sizing: border-box; }
+.nt-aud-opt.on .nt-dot { border: 5px solid var(--brand); }
+.nt-label { font-size: 12px; font-weight: 700; color: var(--muted); margin: 16px 0 6px; display: flex; justify-content: space-between; letter-spacing: .3px; }
+.nt-label b { font-weight: 700; color: var(--faint); }
+.nt-label b.over { color: var(--red); }
+.nt-title { font: 700 16px/1.3 Manrope, system-ui, sans-serif; color: var(--text); }
+.nt-msg { height: 92px; padding: 10px 14px; resize: vertical; font: 600 15px/1.45 Manrope, system-ui, sans-serif; color: var(--text); }
+.nt-tip { font-size: 12px; line-height: 1.45; margin-top: 10px; }
+.nt-send { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.nt-send .secondary { font-size: 12.5px; }
+.nt-gold { background: var(--brand); border-color: var(--brand); color: #1a1405; height: 44px; padding: 0 20px; font-weight: 800; }
+.nt-gold:hover { background: var(--brand); opacity: .92; }
+.nt-phone { background: linear-gradient(160deg, #1f2a44, #0d1220); border-radius: 26px; padding: 18px 14px 26px; color: #fff; min-height: 300px; }
+.nt-ptime { text-align: center; font-size: 44px; font-weight: 300; letter-spacing: 1px; margin-top: 6px; }
+.nt-pdate { text-align: center; font-size: 13px; opacity: .8; margin-bottom: 22px; }
+.nt-notif { background: rgba(255,255,255,.93); color: #0f172a; border-radius: 16px; padding: 11px 12px; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.nt-notif img { width: 34px; height: 34px; border-radius: 9px; }
+.nt-nh { display: flex; justify-content: space-between; font-size: 11.5px; color: #475569; font-weight: 700; }
+.nt-nt { font-weight: 800; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.nt-nm { font-size: 13.5px; line-height: 1.35; margin-top: 1px; color: #1e293b; overflow-wrap: anywhere; }
+.nt-search { margin-top: 12px; height: 42px; }
+.nt-plist { border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; max-height: 300px; overflow: auto; }
+.nt-prow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.nt-prow:last-child { border-bottom: 0; }
+.nt-prow:hover { background: var(--surface-2); }
+.nt-pmeta { font-size: 12px; overflow-wrap: anywhere; }
+.nt-cb { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--faint); box-sizing: border-box; position: relative; }
+.nt-cb.on { background: var(--brand); border-color: var(--brand); }
+.nt-cb.on::after { content: ""; position: absolute; left: 4px; top: 0; width: 5px; height: 10px; border: solid #1a1405; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.nt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nt-chip { background: var(--brand-soft); color: var(--brand-ink); border-radius: 99px; padding: 4px 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
+.nt-warn { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 10px 12px; font-weight: 700; font-size: 13px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -782,7 +823,7 @@ function startAutoRefresh() {
 function stopAutoRefresh() { if (state.timer) clearInterval(state.timer); state.timer = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state.model && !editingResolve()) load(true); });
 // Don't wipe a half-typed price by auto-refreshing.
-function editingResolve() { return !!document.querySelector('[data-resolve-form][data-dirty], [data-qr-form][data-dirty]'); }
+function editingResolve() { return !!document.querySelector('[data-resolve-form][data-dirty], [data-qr-form][data-dirty], [data-notify-form][data-dirty], #notifyConfirm'); }
 
 // ─────────────────────────────── Chrome ───────────────────────────────
 const TABS = [
@@ -797,6 +838,7 @@ const TABS = [
   ['prices', 'Prices'],
   ['contacts', 'Contact numbers'],
   ['appupdate', 'App update'],
+  ['notify', 'Send notification'],
 ];
 function buildChrome() {
   document.querySelectorAll('#rangeSeg button').forEach((b) => {
@@ -1263,7 +1305,7 @@ function render() {
   $('pageTitle').textContent = label;
   const errs = Object.keys(state.data.errors || {});
   const banner = errs.length ? `<div class="banner">Some data couldn't be loaded (${esc(errs.join(', '))}). Everything else is accurate.</div>` : '';
-  const view = { overview, live, bookings, deliveries, washes, claims, fleet, customers, partners, payments, cancellations, resolve, addons, inspections, quotations, ywashes, ybcod, rules, payqr, homecms, prices, contacts, appupdate }[state.tab] || overview;
+  const view = { overview, live, bookings, deliveries, washes, claims, fleet, customers, partners, payments, cancellations, resolve, addons, inspections, quotations, ywashes, ybcod, rules, payqr, homecms, prices, contacts, appupdate, notify }[state.tab] || overview;
   $('content').innerHTML = banner + view();
   bindRows();
   afterRender.splice(0).forEach((fn) => fn());
@@ -2258,6 +2300,221 @@ async function cmsConfirmOtp(op) {
         await loadCms();
       }
     } catch (e) { msg.style.color = 'var(--red)'; msg.textContent = e.message || 'Save failed'; }
+  };
+}
+
+// ── Send notification ──
+// Push notifications from the CRM to everyone, all customers, or chosen
+// customers (crm-api: notify_people / notify_send / notify_history). Sending
+// to everyone / all customers needs the 6-digit code sent to admin@trustkon.com.
+const NOTIFY_TITLE_MAX = 50;
+const NOTIFY_MSG_MAX = 150;
+let notifyState = { people: null, history: null, setupNeeded: false, err: '', audience: 'everyone', title: '', message: '', q: '', selected: new Set() };
+const ncount = (v) => [...String(v || '')].length;
+const notifyCustomers = () => (notifyState.people || []).filter((p) => !p.test);
+
+function notify() {
+  afterRender.push(() => { if (!notifyState.people && !notifyState.err) loadNotify(); else { bindNotify(); if (!notifyState.history) loadNotifyHistory(); } });
+  return `<div id="notifyBody">${notifyBodyHtml()}</div>`;
+}
+function notifyBodyHtml() {
+  const s = notifyState;
+  if (s.err) return `<div class="banner">${esc(s.err)}</div><button class="btn" data-notify-retry>Try again</button>`;
+  if (!s.people) return '<div class="secondary">Loading…</div>';
+  const nCust = notifyCustomers().length;
+  const aud = (key, title, desc) => `<label class="nt-aud-opt ${s.audience === key ? 'on' : ''}" data-notify-aud="${key}"><div class="nt-aud-t"><span class="nt-dot"></span>${title}</div><div class="nt-aud-d">${desc}</div></label>`;
+  const dirty = (s.title || s.message || s.selected.size) ? 'data-dirty="1"' : '';
+  const now = new Date();
+  return `<div class="nt-grid" data-notify-form ${dirty}>
+    <div class="card pad">
+      <h3 style="margin:0 0 4px">Send a notification</h3>
+      <div class="secondary">Goes to people's phones as a push notification from the Reperi app. Sending to <b>everyone</b> or <b>all customers</b> needs a 6-digit code sent to <b>admin@trustkon.com</b>.</div>
+      <div class="nt-label" style="margin-top:18px"><span>WHO GETS IT</span></div>
+      <div class="nt-aud">
+        ${aud('everyone', 'Everyone', 'Every phone with Reperi notifications on — including people not logged in')}
+        ${aud('customers', 'All customers', `Logged-in customers only (not garages or fleet) · ${num(nCust)} ${nCust === 1 ? 'person' : 'people'}`)}
+        ${aud('people', 'Choose people', 'Pick customers by name, phone or email')}
+      </div>
+      ${s.audience === 'people' ? `<input class="input nt-search" id="notifySearch" placeholder="🔍  Search name, phone or email" value="${esc(s.q)}">
+        <div class="nt-plist" id="notifyPlist">${notifyPlistHtml()}</div>
+        <div class="nt-chips" id="notifyChips">${notifyChipsHtml()}</div>` : ''}
+      <div class="nt-label"><span>TITLE</span><b id="notifyTitleCount">${ncount(s.title)} / ${NOTIFY_TITLE_MAX}</b></div>
+      <input class="input nt-title" id="notifyTitle" placeholder="e.g. 🔧 Vehicle service at just ₹999!" value="${esc(s.title)}">
+      <div class="nt-label"><span>MESSAGE</span><b id="notifyMsgCount">${ncount(s.message)} / ${NOTIFY_MSG_MAX}</b></div>
+      <textarea class="input nt-msg" id="notifyMsg" placeholder="e.g. Get your vehicle serviced for only ₹999. Tap to book now.">${esc(s.message)}</textarea>
+      <div class="secondary nt-tip">Tapping the notification opens the Reperi app. Tip: send it to yourself first with <b>Choose people</b>.</div>
+      <div class="nt-send"><span class="secondary" id="notifySendNote"></span><button class="btn nt-gold" id="notifySendBtn"></button></div>
+    </div>
+    <div>
+      <div class="nt-label" style="margin:0 0 8px 2px"><span>PREVIEW ON A PHONE</span></div>
+      <div class="nt-phone">
+        <div class="nt-ptime">${now.toLocaleTimeString('en-IN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false })}</div>
+        <div class="nt-pdate">${now.toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        <div id="notifyCard">${notifyCardHtml(s.title, s.message)}</div>
+      </div>
+    </div>
+  </div>
+  <div id="notifyHistory">${notifyHistoryHtml()}</div>`;
+}
+function notifyCardHtml(title, message, style = '') {
+  return `<div class="nt-notif" style="${style}"><img src="assets/assets/images/app_icon.png" onerror="this.onerror=null;this.src='icons/Icon-192.png'" alt="">
+    <div style="min-width:0"><div class="nt-nh"><span>REPERI</span><span>now</span></div>
+    <div class="nt-nt">${title ? esc(title) : '<span style="opacity:.45">Your title</span>'}</div>
+    <div class="nt-nm">${message ? esc(message) : '<span style="opacity:.45">Your message</span>'}</div></div></div>`;
+}
+function notifyMatches() {
+  const q = notifyState.q.trim().toLowerCase();
+  return (notifyState.people || []).filter((p) => !q || [p.name, p.phone, p.email].join(' ').toLowerCase().includes(q));
+}
+function notifyPlistHtml() {
+  const all = notifyMatches();
+  if (!all.length) return '<div class="empty" style="padding:16px">No one matches.</div>';
+  const shown = all.slice(0, 80);
+  return shown.map((p) => `<div class="nt-prow" data-notify-pick="${esc(p.id)}">
+      <span class="nt-cb ${notifyState.selected.has(p.id) ? 'on' : ''}"></span>
+      <div style="min-width:0"><b>${esc(p.name || 'No name')}</b> ${p.test ? pill('TEST', 'test') : ''}<div class="secondary nt-pmeta">${esc([p.phone, p.email].filter(Boolean).join(' · ') || '—')}</div></div>
+      <span class="pill">Customer</span></div>`).join('')
+    + (all.length > shown.length ? `<div class="secondary" style="padding:10px 12px;font-size:12px">Showing ${shown.length} of ${num(all.length)} — search to find others</div>` : '');
+}
+function notifyChipsHtml() {
+  return (notifyState.people || []).filter((p) => notifyState.selected.has(p.id))
+    .map((p) => `<span class="nt-chip" data-notify-unpick="${esc(p.id)}" title="Remove">${esc(p.name || p.phone || p.email || 'Customer')} ✕</span>`).join('');
+}
+function notifyHistoryHtml() {
+  const s = notifyState;
+  const head = `<div class="section-title"><h3>Sent notifications</h3><span class="hint">Last 20 · delivered &amp; opened from OneSignal</span></div>`;
+  if (s.setupNeeded) return head + `<div class="banner">Run <b>supabase/crm_notifications.sql</b> once in the SQL editor to keep a history here. Sending works without it.</div>`;
+  if (!s.history) return head + '<div class="secondary">Loading…</div>';
+  if (!s.history.length) return head + '<div class="card"><div class="empty">Nothing sent from the CRM yet.</div></div>';
+  const to = (h) => h.audience === 'everyone' ? 'Everyone'
+    : h.audience === 'customers' ? `All customers${h.people_count != null ? ` (${num(h.people_count)})` : ''}`
+    : `${num(h.people_count)} ${h.people_count === 1 ? 'person' : 'people'}`;
+  const n = (v) => (v == null ? '—' : num(v));
+  return head + `<div class="card table-wrap"><table><thead><tr><th>Sent</th><th>Notification</th><th>To</th><th>Sent by</th><th class="num">Delivered</th><th class="num">Opened</th></tr></thead><tbody>
+    ${s.history.map((h) => `<tr><td>${fmtDT(h.created_at)}</td><td class="primary">${esc(h.title)}<div class="secondary">${esc(h.message)}</div></td><td>${pill(to(h))}</td><td>${esc(h.sent_by || '')}</td><td class="num">${n(h.delivered)}</td><td class="num">${n(h.opened)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+async function loadNotify() {
+  try { notifyState.people = (await api('notify_people')).people || []; }
+  catch (e) { notifyState.err = e.message || "Couldn't load customers"; }
+  const el = document.getElementById('notifyBody'); if (el) el.innerHTML = notifyBodyHtml();
+  bindNotify();
+  loadNotifyHistory();
+}
+async function loadNotifyHistory() {
+  try { const r = await api('notify_history'); notifyState.history = r.history || []; notifyState.setupNeeded = !!r.setup_needed; }
+  catch (e) { notifyState.history = []; }
+  const h = document.getElementById('notifyHistory'); if (h) h.innerHTML = notifyHistoryHtml();
+}
+/** Problems that stop sending (empty / too long / nobody chosen), or ''. */
+function notifyProblem() {
+  const s = notifyState;
+  if (!s.title.trim()) return 'Write a title.';
+  if (!s.message.trim()) return 'Write a message.';
+  if (ncount(s.title.trim()) > NOTIFY_TITLE_MAX) return `Title is too long — keep it to ${NOTIFY_TITLE_MAX} characters.`;
+  if (ncount(s.message.trim()) > NOTIFY_MSG_MAX) return `Message is too long — keep it to ${NOTIFY_MSG_MAX} characters.`;
+  if (s.audience === 'people' && !s.selected.size) return 'Tick at least one person.';
+  return '';
+}
+function notifyWho() {
+  const s = notifyState;
+  if (s.audience === 'everyone') return 'everyone';
+  if (s.audience === 'customers') { const n = notifyCustomers().length; return `all ${num(n)} customers`; }
+  return `${s.selected.size} ${s.selected.size === 1 ? 'person' : 'people'}`;
+}
+function notifyRefreshSendUi() {
+  const s = notifyState;
+  const btn = document.getElementById('notifySendBtn'); const note = document.getElementById('notifySendNote');
+  if (!btn || !note) return;
+  btn.textContent = s.audience === 'people' ? `Send to ${notifyWho()}` : `Send to ${notifyWho()}…`;
+  btn.disabled = s.audience === 'people' && !s.selected.size;
+  note.style.color = '';
+  note.textContent = s.audience === 'people' ? `${s.selected.size} selected · no code needed` : "Can't be undone once sent.";
+  const tc = document.getElementById('notifyTitleCount'); const mc = document.getElementById('notifyMsgCount');
+  if (tc) { tc.textContent = `${ncount(s.title)} / ${NOTIFY_TITLE_MAX}`; tc.classList.toggle('over', ncount(s.title) > NOTIFY_TITLE_MAX); }
+  if (mc) { mc.textContent = `${ncount(s.message)} / ${NOTIFY_MSG_MAX}`; mc.classList.toggle('over', ncount(s.message) > NOTIFY_MSG_MAX); }
+}
+function bindNotify() {
+  document.querySelectorAll('[data-notify-retry]').forEach((b) => b.onclick = () => { notifyState.err = ''; notifyState.people = null; const el = document.getElementById('notifyBody'); if (el) el.innerHTML = notifyBodyHtml(); loadNotify(); });
+  const form = document.querySelector('[data-notify-form]'); if (!form) return;
+  const markDirty = () => { if (notifyState.title || notifyState.message || notifyState.selected.size) form.setAttribute('data-dirty', '1'); else form.removeAttribute('data-dirty'); };
+  const rerender = () => { const el = document.getElementById('notifyBody'); if (el) el.innerHTML = notifyBodyHtml(); bindNotify(); };
+  form.querySelectorAll('[data-notify-aud]').forEach((el) => el.onclick = (e) => { e.preventDefault(); if (notifyState.audience !== el.dataset.notifyAud) { notifyState.audience = el.dataset.notifyAud; rerender(); } });
+  const card = document.getElementById('notifyCard');
+  const t = document.getElementById('notifyTitle'); const m = document.getElementById('notifyMsg');
+  if (t) t.oninput = () => { notifyState.title = t.value; if (card) card.innerHTML = notifyCardHtml(notifyState.title, notifyState.message); notifyRefreshSendUi(); markDirty(); };
+  if (m) m.oninput = () => { notifyState.message = m.value; if (card) card.innerHTML = notifyCardHtml(notifyState.title, notifyState.message); notifyRefreshSendUi(); markDirty(); };
+  const bindPeople = () => {
+    document.querySelectorAll('[data-notify-pick]').forEach((row) => row.onclick = () => {
+      const id = row.dataset.notifyPick;
+      if (notifyState.selected.has(id)) notifyState.selected.delete(id); else notifyState.selected.add(id);
+      row.querySelector('.nt-cb')?.classList.toggle('on', notifyState.selected.has(id));
+      const chips = document.getElementById('notifyChips'); if (chips) chips.innerHTML = notifyChipsHtml();
+      bindChips(); notifyRefreshSendUi(); markDirty();
+    });
+  };
+  const bindChips = () => {
+    document.querySelectorAll('[data-notify-unpick]').forEach((c) => c.onclick = () => {
+      notifyState.selected.delete(c.dataset.notifyUnpick);
+      const list = document.getElementById('notifyPlist'); if (list) list.innerHTML = notifyPlistHtml();
+      const chips = document.getElementById('notifyChips'); if (chips) chips.innerHTML = notifyChipsHtml();
+      bindPeople(); bindChips(); notifyRefreshSendUi(); markDirty();
+    });
+  };
+  const q = document.getElementById('notifySearch');
+  if (q) q.oninput = () => { notifyState.q = q.value; const list = document.getElementById('notifyPlist'); if (list) list.innerHTML = notifyPlistHtml(); bindPeople(); };
+  bindPeople(); bindChips();
+  const btn = document.getElementById('notifySendBtn');
+  if (btn) btn.onclick = () => {
+    const problem = notifyProblem();
+    if (problem) { const note = document.getElementById('notifySendNote'); if (note) { note.style.color = 'var(--red)'; note.textContent = problem; } return; }
+    notifyConfirm();
+  };
+  notifyRefreshSendUi();
+}
+/** Last check before sending: preview, warning, and (for mass sends) the admin code. */
+async function notifyConfirm() {
+  const s = notifyState;
+  const mass = s.audience !== 'people';
+  const who = notifyWho();
+  document.getElementById('notifyConfirm')?.remove();
+  const warn = s.audience === 'everyone' ? "This goes to every phone with Reperi notifications on. It can't be taken back."
+    : s.audience === 'customers' ? "This goes to every logged-in customer. It can't be taken back."
+    : "It can't be taken back once sent.";
+  document.body.insertAdjacentHTML('beforeend', `<div id="notifyConfirm" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9999">
+    <div style="width:460px;max-width:calc(100vw - 32px);background:var(--bg);border-radius:14px;padding:20px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h3 style="margin:0">Send to ${esc(who)}?</h3><button class="btn" data-nc-close>✕</button></div>
+      <div style="margin-top:14px">${notifyCardHtml(s.title.trim(), s.message.trim(), 'background:var(--surface);color:var(--text);border:1px solid var(--line);box-shadow:none')}</div>
+      <div class="nt-warn">${esc(warn)}</div>
+      ${mass ? `<div class="nt-label"><span>6-DIGIT CODE SENT TO ADMIN@TRUSTKON.COM</span></div>
+        <div style="display:flex;gap:8px"><input class="input" id="ncOtp" inputmode="numeric" maxlength="6" placeholder="123456" style="flex:1;font-size:20px;font-weight:800;letter-spacing:6px;text-align:center"><button class="btn" id="ncResend">Resend code</button></div>` : ''}
+      <div id="ncMsg" class="secondary" style="font-size:12.5px;margin-top:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" data-nc-close>Cancel</button><button class="btn nt-gold" id="ncSend">Send now</button></div>
+    </div></div>`);
+  const box = document.getElementById('notifyConfirm');
+  const msg = document.getElementById('ncMsg');
+  const close = () => box?.remove();
+  box.querySelectorAll('[data-nc-close]').forEach((b) => b.onclick = close);
+  const sendCode = async () => {
+    msg.style.color = ''; msg.textContent = 'Sending code to admin@trustkon.com…';
+    try { await api('content_otp_send'); msg.style.color = 'var(--green)'; msg.textContent = 'Code sent. Check the inbox (works for 10 minutes).'; }
+    catch (e) { msg.style.color = 'var(--red)'; msg.textContent = e.message || "Couldn't send the code"; }
+  };
+  if (mass) { document.getElementById('ncResend').onclick = sendCode; sendCode(); }
+  const sendBtn = document.getElementById('ncSend');
+  sendBtn.onclick = async () => {
+    const otp = mass ? document.getElementById('ncOtp').value.trim() : '';
+    if (mass && !/^\d{6}$/.test(otp)) { msg.style.color = 'var(--red)'; msg.textContent = 'Enter the 6-digit code.'; return; }
+    sendBtn.disabled = true; msg.style.color = ''; msg.textContent = 'Sending…';
+    try {
+      const r = await api('notify_send', { audience: s.audience, title: s.title.trim(), message: s.message.trim(), user_ids: s.audience === 'people' ? [...s.selected] : [], otp });
+      msg.style.color = 'var(--green)';
+      msg.textContent = r.history_saved === false ? 'Sent ✓ (history not saved — run supabase/crm_notifications.sql)' : 'Sent ✓';
+      notifyState.title = ''; notifyState.message = ''; notifyState.selected = new Set(); notifyState.q = ''; notifyState.history = null;
+      setTimeout(() => { close(); const el = document.getElementById('notifyBody'); if (el) { el.innerHTML = notifyBodyHtml(); bindNotify(); } loadNotifyHistory(); }, 1200);
+    } catch (e) {
+      sendBtn.disabled = false; msg.style.color = 'var(--red)'; msg.textContent = e.message || 'Sending failed';
+    }
   };
 }
 

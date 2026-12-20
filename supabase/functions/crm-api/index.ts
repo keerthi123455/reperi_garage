@@ -1464,6 +1464,158 @@ async function appUpdateUpdate(client: SupabaseClient, body: Row, user: User) {
   return { ok: true, value };
 }
 
+
+// ── Send notification (CRM page "Send notification") ─────────────────────
+// Push notifications to: everyone (every phone with Reperi notifications on,
+// incl. people not logged in), all customers (logged-in customers only — not
+// garages / fleet / review accounts), or chosen customers. Everyone / all
+// customers need the 6-digit admin code. History: supabase/crm_notifications.sql.
+
+const NOTIFY_TITLE_MAX = 50;
+const NOTIFY_MESSAGE_MAX = 150;
+const NOTIFY_PEOPLE_MAX = 500;
+type NotifyAudience = "everyone" | "customers" | "people";
+
+/** Registered customers for the "Choose people" list (+ which are review/test accounts). */
+async function notifyPeopleList(client: SupabaseClient) {
+  const [{ data, error }, { data: rev }] = await Promise.all([
+    client.from("profiles").select("id,name,email,phone").order("name", { ascending: true }).limit(5000),
+    client.from("review_overrides").select("customer_email"),
+  ]);
+  if (error) throw error;
+  const test = new Set((rev ?? []).map((r: Row) => String(r.customer_email ?? "").toLowerCase()).filter(Boolean));
+  return (data ?? []).map((p: Row) => ({
+    id: String(p.id),
+    name: String(p.name ?? "").trim(),
+    email: String(p.email ?? "").trim(),
+    phone: String(p.phone ?? "").trim(),
+    test: test.has(String(p.email ?? "").toLowerCase()),
+  }));
+}
+
+/** One OneSignal create call. Never throws for OneSignal answers — returns them. */
+async function oneSignalCreate(target: Row, title: string, message: string) {
+  const key = Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "";
+  if (!key) throw new HttpError(500, "push_not_set_up", "Push isn't set up: ONESIGNAL_REST_API_KEY is missing in Supabase secrets.");
+  const res = await fetch("https://api.onesignal.com/notifications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Key ${key}` },
+    body: JSON.stringify({
+      app_id: ONESIGNAL_APP_ID,
+      target_channel: "push",
+      headings: { en: title },
+      contents: { en: message },
+      data: { source: "crm_notification" },
+      ...target,
+    }),
+  });
+  const j = await res.json().catch(() => null) as Row | null;
+  const id = typeof j?.id === "string" && j.id ? j.id : null;
+  return { id, errors: j?.errors ?? (res.ok ? null : `HTTP ${res.status}`) };
+}
+
+async function notifySend(client: SupabaseClient, body: Row, user: User) {
+  const audience = String(body.audience ?? "") as NotifyAudience;
+  if (!["everyone", "customers", "people"].includes(audience)) {
+    throw new HttpError(400, "bad_request", "Choose who gets the notification.");
+  }
+  const title = String(body.title ?? "").trim();
+  const message = String(body.message ?? "").trim();
+  if (!title) throw new HttpError(400, "bad_title", "Write a title.");
+  if (!message) throw new HttpError(400, "bad_message", "Write a message.");
+  if ([...title].length > NOTIFY_TITLE_MAX) throw new HttpError(400, "bad_title", `Keep the title under ${NOTIFY_TITLE_MAX} characters.`);
+  if ([...message].length > NOTIFY_MESSAGE_MAX) throw new HttpError(400, "bad_message", `Keep the message under ${NOTIFY_MESSAGE_MAX} characters.`);
+
+  // Mass sends need the admin's 6-digit code (same code as other CRM approvals).
+  if (audience !== "people") await requireOtp(client, body);
+
+  const ids: string[] = [];
+  let peopleCount: number | null = null;
+
+  if (audience === "everyone") {
+    // OneSignal's "everyone" segment has had two names; if a try creates no
+    // message, nothing was sent, so trying the next one can't double-send.
+    const tries: Row[] = [
+      { included_segments: ["Total Subscriptions"] },
+      { included_segments: ["Subscribed Users"] },
+      { filters: [{ field: "session_count", relation: ">", value: "0" }] },
+    ];
+    let lastErr: unknown = null;
+    for (const t of tries) {
+      const r = await oneSignalCreate(t, title, message);
+      if (r.id) { ids.push(r.id); break; }
+      lastErr = r.errors;
+    }
+    if (!ids.length) {
+      throw new HttpError(502, "push_failed", `OneSignal didn't send it: ${JSON.stringify(lastErr ?? "no reason given").slice(0, 200)}`);
+    }
+  } else {
+    let people = await notifyPeopleList(client);
+    if (audience === "customers") {
+      people = people.filter((p) => !p.test);
+    } else {
+      const wanted = new Set(
+        (Array.isArray(body.user_ids) ? body.user_ids : []).map((x: unknown) => String(x)).filter(Boolean),
+      );
+      if (!wanted.size) throw new HttpError(400, "no_people", "Tick at least one person.");
+      if (wanted.size > NOTIFY_PEOPLE_MAX) throw new HttpError(400, "too_many", `Choose up to ${NOTIFY_PEOPLE_MAX} people, or use All customers.`);
+      people = people.filter((p) => wanted.has(p.id));
+      if (!people.length) throw new HttpError(400, "no_people", "Those people weren't found. Refresh and try again.");
+    }
+    peopleCount = people.length;
+    const external = people.map((p) => `customer_${p.id}`);
+    let lastErr: unknown = null;
+    for (let i = 0; i < external.length; i += 2000) {
+      const r = await oneSignalCreate({ include_aliases: { external_id: external.slice(i, i + 2000) } }, title, message);
+      if (r.id) ids.push(r.id); else lastErr = r.errors;
+    }
+    if (!ids.length) {
+      throw new HttpError(400, "nobody_reachable",
+        audience === "people"
+          ? "None of the chosen people have Reperi notifications switched on, so nothing was sent."
+          : `OneSignal didn't send it: ${JSON.stringify(lastErr ?? "no reason given").slice(0, 200)}`);
+    }
+  }
+
+  const { error: logErr } = await client.from("crm_notifications").insert({
+    title, message, audience, people_count: peopleCount, onesignal_id: ids.join(","), sent_by: user.email ?? null,
+  });
+  if (logErr) console.error("crm_notifications insert failed (run supabase/crm_notifications.sql)", logErr);
+  return { ok: true, sent: true, people_count: peopleCount, history_saved: !logErr };
+}
+
+/** Last 20 CRM notifications, with delivered / opened counts from OneSignal. */
+async function notifyHistory(client: SupabaseClient) {
+  const { data, error } = await client.from("crm_notifications")
+    .select("id,created_at,title,message,audience,people_count,onesignal_id,sent_by")
+    .order("created_at", { ascending: false }).limit(20);
+  if (error) return { history: [], setup_needed: true };
+  const key = Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "";
+  const history = await Promise.all((data ?? []).map(async (r: Row) => {
+    let delivered: number | null = null;
+    let opened: number | null = null;
+    const ids = String(r.onesignal_id ?? "").split(",").filter(Boolean);
+    if (key && ids.length) {
+      for (const id of ids) {
+        try {
+          const res = await fetch(
+            `https://api.onesignal.com/notifications/${encodeURIComponent(id)}?app_id=${ONESIGNAL_APP_ID}`,
+            { headers: { Authorization: `Key ${key}` }, signal: AbortSignal.timeout(6000) },
+          );
+          const j = await res.json().catch(() => null) as Row | null;
+          if (res.ok && j) {
+            delivered = (delivered ?? 0) + Number(j.successful ?? 0);
+            opened = (opened ?? 0) + Number(j.converted ?? 0);
+          }
+        } catch { /* counts just show "—" */ }
+      }
+    }
+    const { onesignal_id: _drop, ...rest } = r;
+    return { ...rest, delivered, opened };
+  }));
+  return { history };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -1546,6 +1698,12 @@ Deno.serve(async (req: Request) => {
         return json(await appUpdateGet(client));
       case "app_update_update":
         return json(await appUpdateUpdate(client, body, user));
+      case "notify_people":
+        return json({ people: await notifyPeopleList(client) });
+      case "notify_history":
+        return json(await notifyHistory(client));
+      case "notify_send":
+        return json(await notifySend(client, body, user));
       case "invoice_issue": {
         const table = String(body.table ?? "");
         const id = String(body.id ?? "");

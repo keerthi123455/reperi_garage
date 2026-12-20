@@ -16,6 +16,9 @@ import {
   type InvoiceDoc,
   type InvoiceLine,
   invoiceNumber,
+  backupInvoiceNumber,
+  istDay,
+  privateCode,
   renderInvoicePdf,
 } from "./invoice_pdf.ts";
 
@@ -317,14 +320,26 @@ export async function issueInvoice(db: Db, o: IssueOptions): Promise<Row> {
   const totals = computeTotals(lines);
   const now = new Date();
 
-  // Unique number: same minute + same vehicle (e.g. a quick override) gets -2, -3…
-  const suffixId = c.vehicleId ?? `${o.table === "fleet_pickup_requests" ? "F" : "B"}${o.id}`;
-  const base = invoiceNumber(now, suffixId);
-  let invoiceNo = base;
-  for (let n = 2; n < 50; n++) {
-    const { data: clash } = await db.from("invoices").select("id").eq("invoice_no", invoiceNo).limit(1);
-    if (!clash?.length) break;
-    invoiceNo = `${base}-${n}`;
+  // Bill number: T-REPERI-<DDMMYY>-<NNNN> — NNNN is that day's bill count,
+  // taken from a counter in the database so two bills made at the same moment
+  // can never get the same number. If the counter isn't available, a backup
+  // number is used so the bill is still made.
+  const { y, m, d } = istDay(now);
+  const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  let invoiceNo = "";
+  for (let attempt = 0; attempt < 5 && !invoiceNo; attempt++) {
+    const { data: seq, error: seqErr } = await db.rpc("next_invoice_seq", { p_day: day });
+    const n = Number(seq);
+    if (seqErr || !Number.isInteger(n) || n < 1) {
+      console.error("next_invoice_seq failed — using backup bill number", seqErr?.message ?? seq);
+      break;
+    }
+    const candidate = invoiceNumber(now, n);
+    const { data: clash } = await db.from("invoices").select("id").eq("invoice_no", candidate).limit(1);
+    if (!clash?.length) invoiceNo = candidate; // taken already (shouldn't happen) → next number
+  }
+  if (!invoiceNo) {
+    invoiceNo = backupInvoiceNumber(now, `${o.table}:${o.id}`);
   }
 
   const doc: InvoiceDoc = {
@@ -336,7 +351,7 @@ export async function issueInvoice(db: Db, o: IssueOptions): Promise<Row> {
     customerPhone: c.customerPhone,
     vehicle: c.vehicle,
     regNo: c.regNo,
-    bookingRef: `#${o.id}`,
+    bookingRef: `RP-${privateCode(`${o.table}:${o.id}`, 6)}`, // never the running number
     serviceDate: formatIstDate(now.toISOString()),
     garage: c.garage,
     lines,

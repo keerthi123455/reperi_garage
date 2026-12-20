@@ -139,7 +139,6 @@ export function redeemedMessage(r: RedeemedInput): Message {
   const price = rupees(r.price);
   const hi = r.firstName ? `Hi ${r.firstName},` : "Hi,";
   const line = `Code ${r.code} has been applied and your ${price} Car wash has been added to your bookings.`;
-  const ref = r.bookingId ? `Booking ref: #${r.bookingId}` : "";
 
   const inner = `
       <tr><td style="padding:16px 28px 0 28px;font-family:Arial,Helvetica,sans-serif;color:#e8e8e8;">
@@ -151,7 +150,6 @@ export function redeemedMessage(r: RedeemedInput): Message {
         <div style="font-size:15px;line-height:23px;color:#d6d6d6;padding-top:8px;">
           You can track it under your bookings in the Reperi app.
         </div>
-        ${ref ? `<div style="font-size:13px;color:#8a8a8a;padding-top:12px;">${esc(ref)}</div>` : ""}
         <div style="height:16px;line-height:16px;">&nbsp;</div>
       </td></tr>`;
 
@@ -162,7 +160,6 @@ export function redeemedMessage(r: RedeemedInput): Message {
     "",
     line,
     "You can track it under your bookings in the Reperi app.",
-    ...(ref ? ["", ref] : []),
     "",
     "Reperi by Trustkon Technologies · https://reperi.in",
   ].join("\n");

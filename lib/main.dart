@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:reperi_garage/screens/splash_screen.dart';
@@ -62,6 +62,12 @@ bool isPasswordRecoveryInProgress = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Release builds print nothing: the browser's Inspect → Console (and phone
+  // logs) stay empty — no booking data, IDs or error details to read.
+  if (kReleaseMode) {
+    debugPrint = (String? message, {int? wrapWidth}) {};
+  }
 
   // Every screen in this app is a fixed, hand-tuned portrait layout —
   // none of it was built to reflow for landscape — so lock rotation
