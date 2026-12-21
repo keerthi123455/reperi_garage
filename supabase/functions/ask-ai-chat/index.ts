@@ -66,6 +66,44 @@ function buildCatalogBlock(catalog) {
   return `Available Reperi packages — you may ONLY recommend keys from this exact list:\n${lines.join("\n")}`;
 }
 
+// ── Who may use it, and how much per request ─────────────────────────────
+// Only signed-in customers (a real Supabase login, not the public anon key
+// guests and the website use). Each request is size-capped so nobody can
+// run up the Claude bill by sending huge chats, catalogs or images.
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const MAX_BODY_BYTES = 8 * 1024 * 1024;   // whole request (a ~5 MB photo as base64 fits)
+const MAX_MESSAGE_CHARS = 2000;
+const MAX_HISTORY_TURNS = 20;              // only the most recent turns are sent
+const MAX_TURN_CHARS = 4000;
+const MAX_CATALOG_ITEMS = 600;
+const MAX_CATALOG_CHARS = 300_000;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+function jsonResponse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+/** The signed-in user's id, or null for guests / the anon key / bad tokens. */
+async function signedInUserId(req: Request): Promise<string | null> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token || !SUPABASE_URL || !SUPABASE_KEY) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const user = await res.json().catch(() => null);
+    return typeof user?.id === "string" && user.id ? user.id : null;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -73,13 +111,33 @@ Deno.serve(async (req) => {
 
   try {
     if (!ANTHROPIC_API_KEY) {
-      return new Response(
-        JSON.stringify({ error: "ANTHROPIC_API_KEY is not configured" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return jsonResponse({ error: "ANTHROPIC_API_KEY is not configured" }, 500);
     }
 
-    const { message, history, vehicle, imageBase64, imageMediaType, catalog } = await req.json();
+    if (!(await signedInUserId(req))) {
+      return jsonResponse({ error: "sign_in_required", message: "Please sign in to chat with Reperi AI." }, 401);
+    }
+
+    const declared = Number(req.headers.get("content-length") ?? 0);
+    if (declared > MAX_BODY_BYTES) return jsonResponse({ error: "too_large", message: "That photo is too big. Please try a smaller one." }, 413);
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) return jsonResponse({ error: "too_large", message: "That photo is too big. Please try a smaller one." }, 413);
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return jsonResponse({ error: "invalid_request" }, 400);
+    }
+    const { vehicle, imageBase64, imageMediaType } = parsed as Record<string, any>;
+    const message = typeof parsed.message === "string" ? parsed.message.slice(0, MAX_MESSAGE_CHARS) : "";
+    const history = (Array.isArray(parsed.history) ? parsed.history : [])
+      .slice(-MAX_HISTORY_TURNS)
+      .map((t: any) => ({ role: t?.role, text: typeof t?.text === "string" ? t.text.slice(0, MAX_TURN_CHARS) : "" }));
+    let catalog = Array.isArray(parsed.catalog) ? parsed.catalog.slice(0, MAX_CATALOG_ITEMS) : [];
+    if (JSON.stringify(catalog).length > MAX_CATALOG_CHARS) catalog = [];
+    if (imageBase64 && !IMAGE_TYPES.has(String(imageMediaType))) {
+      return jsonResponse({ error: "invalid_image", message: "Please send a JPG or PNG photo." }, 400);
+    }
 
     if ((!message || !String(message).trim()) && !imageBase64) {
       return new Response(

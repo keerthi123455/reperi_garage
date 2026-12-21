@@ -1118,7 +1118,7 @@ class _VehicleBookingsScreenState extends State<VehicleBookingsScreen> {
 
   String formatDate(String dateStr) {
     try {
-      final date = DateTime.parse(dateStr);
+      final date = DateTime.parse(dateStr).toLocal(); // IST, not UTC
       final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       return '${date.day} ${months[date.month - 1]} ${date.year}';
     } catch (e) {
@@ -1128,7 +1128,7 @@ class _VehicleBookingsScreenState extends State<VehicleBookingsScreen> {
 
   String formatDay(String dateStr) {
     try {
-      final date = DateTime.parse(dateStr);
+      final date = DateTime.parse(dateStr).toLocal(); // IST, not UTC
       final days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
       return days[date.weekday - 1];
     } catch (e) {
@@ -2811,7 +2811,8 @@ class _VehicleBookingsScreenState extends State<VehicleBookingsScreen> {
       tint: table == 'pollution_booking' ? _green : _blue,
       title: title,
       subtitle: [dateStr, if (showTimeline) 'pickup & drop'].where((s) => s.isNotEmpty).join(' · '),
-      price: price == null ? null : '₹$price',
+      // The server already stores prices like "₹499" — don't add a second ₹.
+      price: price == null ? null : (price.trim().startsWith('₹') ? price.trim() : '₹$price'),
       status: _plainComplianceStatus(booking, table),
       finished: finished,
       body: [
@@ -3202,9 +3203,8 @@ class _VehicleBookingsScreenState extends State<VehicleBookingsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            (DateTime.tryParse('${update['created_at'] ?? ''}')
-                ?.toString()
-                .split('.')[0] ?? ''),
+            // Shown in the phone's time (IST), e.g. "Mon, 21 Dec 2026, 3:05 PM".
+            formatFullDateTime(update['created_at']),
             style: TextStyle(
               color: AppColors.mut,
               fontSize: 12,
@@ -3758,7 +3758,7 @@ class _PickupOtpVerificationState extends State<_PickupOtpVerification> {
     try {
       final rows = await Supabase.instance.client
           .from(widget.table)
-          .update({'pickup_otp_verified_at': DateTime.now().toIso8601String()})
+          .update({'pickup_otp_verified_at': DateTime.now().toUtc().toIso8601String()})
           .eq('id', widget.bookingId)
           .eq('pickup_otp_code', entered)
           .select('id');
@@ -4162,7 +4162,7 @@ class _ReturnOtpVerificationState extends State<_ReturnOtpVerification> {
       final deferToPaymentConfirmation =
           widget.table == 'bookings' && widget.isCod && widget.partnerLabel == 'the garage';
       final updatePayload = <String, dynamic>{
-        'return_otp_verified_at': DateTime.now().toIso8601String(),
+        'return_otp_verified_at': DateTime.now().toUtc().toIso8601String(),
       };
       if (widget.table == 'bookings' && !deferToPaymentConfirmation) {
         updatePayload['booking_status'] = 'Delivered';

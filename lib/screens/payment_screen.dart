@@ -12,10 +12,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/booking_api.dart';
 import '../services/payment_service.dart';
 import '../models/catalog_item.dart' show formatRupees;
+import '../services/catalog_service.dart';
 import '/services/service_area.dart';
 import '../widgets/error_display.dart';
 import '../widgets/requirements.dart';
 import '../widgets/slot_picker.dart';
+import '../widgets/service_location_sheet.dart';
+import '../widgets/included_lines.dart';
 import '../services/contact_settings.dart';
 
 /// Fixed white/blue corporate palette for this screen — set explicitly
@@ -74,6 +77,12 @@ class PaymentScreen extends StatefulWidget {
   /// 'inspection', 'claim' or 'subscription'.
   final String bookingSection;
 
+  /// Roadside: where the vehicle is RIGHT NOW (from showServiceLocationSheet)
+  /// — used instead of the saved default address, shown as "Technician
+  /// comes to", and sent to the server as options.location. Tapping the
+  /// card reopens the picker.
+  final Map<String, dynamic>? serviceLocation;
+
   const PaymentScreen({
     super.key,
     required this.title,
@@ -85,6 +94,7 @@ class PaymentScreen extends StatefulWidget {
     this.vehicleRequired = true,
     this.onVehicleResolved,
     this.bookingSection = 'bookings',
+    this.serviceLocation,
   });
 
   @override
@@ -97,6 +107,9 @@ class _PaymentScreenState extends State<PaymentScreen>
   /// but can be filled in here when that was empty — see
   /// _resolveVehicleOrAsk.
   late String _vehicleId = widget.vehicleId;
+
+  /// See [PaymentScreen.serviceLocation]; can be changed here.
+  late Map<String, dynamic>? _serviceLocation = widget.serviceLocation;
 
   bool orderPlaced = false;
   bool isProcessing = false;
@@ -271,7 +284,22 @@ class _PaymentScreenState extends State<PaymentScreen>
   Map<String, dynamic> get _optionsWithSlot => {
         ...widget.bookingOptions,
         if (_slotApplies && _slot != null) 'slot': _slot!.toJson(),
+        if (_serviceLocation != null) 'location': _serviceLocationForServer,
       };
+
+  /// What the server needs (it re-reads a saved place by id itself).
+  Map<String, dynamic> get _serviceLocationForServer {
+    final l = _serviceLocation!;
+    return l['source'] == 'saved'
+        ? {'source': 'saved', 'address_id': l['address_id'], if (l['landmark'] != null) 'landmark': l['landmark']}
+        : {
+            'source': 'gps',
+            'address': l['address'],
+            'latitude': l['latitude'],
+            'longitude': l['longitude'],
+            if (l['landmark'] != null) 'landmark': l['landmark'],
+          };
+  }
 
   Widget _slotCard() {
     return Container(
@@ -411,6 +439,25 @@ class _PaymentScreenState extends State<PaymentScreen>
 
   /// Load the default address for display
   Future<void> _loadDefaultAddress() async {
+    final live = _serviceLocation;
+    if (live != null) {
+      // Runs from initState too — let the first frame finish first.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted) return;
+      final landmark = (live['landmark'] ?? '').toString().trim();
+      setState(() {
+        selectedAddress = landmark.isEmpty ? '${live['address']}' : '${live['address']} · $landmark';
+        selectedLatitude = (live['latitude'] as num?)?.toDouble();
+        selectedLongitude = (live['longitude'] as num?)?.toDouble();
+        addressLoading = false;
+      });
+      if (selectedLatitude != null &&
+          selectedLongitude != null &&
+          !ServiceArea.isWithinServiceArea(selectedLatitude!, selectedLongitude!)) {
+        _showOutOfServiceAreaDialog();
+      }
+      return;
+    }
     try {
       final defaultAddr = await _addressService.getDefaultAddress(rethrowOnError: true);
 
@@ -555,6 +602,14 @@ class _PaymentScreenState extends State<PaymentScreen>
 
   /// Navigate to address management screen
   Future<void> _navigateToAddressManagement() async {
+    if (_serviceLocation != null) {
+      final picked = await showServiceLocationSheet(context);
+      if (picked != null && mounted) {
+        setState(() => _serviceLocation = picked);
+        await _loadDefaultAddress();
+      }
+      return;
+    }
     // returnAfterSave: the address screen closes itself as soon as a new
     // address is saved, bringing the customer straight back here.
     await Navigator.push(
@@ -1104,6 +1159,26 @@ class _PaymentScreenState extends State<PaymentScreen>
     );
   }
 
+  /// Notes set in the CRM for the packages being booked (e.g.
+  /// "Consumables charged extra") — shown under "To pay" so nobody is
+  /// surprised later.
+  List<Widget> _packageNotes() {
+    final notes = <String>[];
+    for (final k in widget.serviceKeys) {
+      final n = CatalogService.byKey(k)?.note ?? '';
+      if (n.isNotEmpty && !notes.contains(n)) notes.add(n);
+    }
+    if (notes.isEmpty) return const [];
+    return [
+      const SizedBox(height: 10),
+      for (final n in notes)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: PackageNote(text: n, boxed: true),
+        ),
+    ];
+  }
+
   Widget _billCard() {
     final q = _quote;
     Widget body;
@@ -1179,6 +1254,7 @@ class _PaymentScreenState extends State<PaymentScreen>
             ),
           ),
           _billLine('To pay', _totalPriceDisplay, strong: true),
+          ..._packageNotes(),
         ],
       );
     }
@@ -1525,7 +1601,7 @@ class _PaymentScreenState extends State<PaymentScreen>
                   borderRadius: BorderRadius.circular(13),
                 ),
                 child: Icon(
-                  Icons.location_on_rounded,
+                  _serviceLocation?['source'] == 'gps' ? Icons.my_location_rounded : Icons.location_on_rounded,
                   color: missing ? const Color(0xFFE5484D) : _PayColors.blue,
                   size: 21,
                 ),
@@ -1911,7 +1987,7 @@ class _PaymentScreenState extends State<PaymentScreen>
                                 ],
                                 if (!_isFleet) ...[
                                   const SizedBox(height: 22),
-                                  _sectionLabel('Service address'),
+                                  _sectionLabel(_serviceLocation != null ? 'Technician comes to' : 'Service address'),
                                   _addressCard(),
                                 ],
                                 if (_slotApplies && _quote != null) ...[

@@ -714,7 +714,7 @@ class _EmergencyHelpSheetState extends State<_EmergencyHelpSheet> {
       final rows = await Supabase.instance.client
           .from('bookings')
           .update({
-            'return_otp_verified_at': DateTime.now().toIso8601String(),
+            'return_otp_verified_at': DateTime.now().toUtc().toIso8601String(),
             'booking_status': 'Delivered',
           })
           .eq('id', widget.bookingId!)

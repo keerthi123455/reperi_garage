@@ -5,6 +5,7 @@ import '../theme/theme_controller.dart';
 import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../services/contact_settings.dart';
 
 /// "AC Service" packages, live from the Supabase `services` table
@@ -387,37 +388,12 @@ class _AcPackageScreenState extends State<AcPackageScreen>
                     style: TextStyle(color: AppColors.mut, fontSize: 13),
                   ),
                   const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: tier.highlights
-                        .take(5)
-                        .map((h) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: tier.accent.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.check_circle,
-                                      color: tier.accent, size: 13),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    h,
-                                    style: TextStyle(
-                                      color: AppColors.txt,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ))
-                        .toList(),
-                  ),
+                  IncludedChips(
+                lines: tier.highlights,
+                accent: tier.accent,
+                duration: CatalogService.byKey(tier.key)?.duration,
+                note: CatalogService.byKey(tier.key)?.note,
+              ),
                   const SizedBox(height: 16),
                   Row(
                     children: [

@@ -1812,7 +1812,7 @@ class _ChatSheetState extends State<ChatSheet> {
         'report_reason': reason,
         'reporter': widget.sender,
         'report_type': 'booking',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
 
       if (mounted) {

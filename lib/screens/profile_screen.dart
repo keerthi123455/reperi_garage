@@ -764,10 +764,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
     final name = ctrl.text.trim();
-    ctrl.dispose();
+    // Dispose after the sheet's closing animation, not during it.
+    Future.delayed(const Duration(milliseconds: 500), ctrl.dispose);
     if (saved != true || name.isEmpty || name == _profileName) return;
     try {
-      await Supabase.instance.client.from('profiles').update({'name': name}).eq('id', user.id);
+      final client = Supabase.instance.client;
+      // New sign-ups may not have a profile row yet — update() would change
+      // nothing and the name would be lost, so create the row when missing.
+      final existing = await client.from('profiles').select('id').eq('id', user.id).maybeSingle();
+      if (existing == null) {
+        await client.from('profiles').insert({'id': user.id, 'email': user.email, 'name': name});
+      } else {
+        await client.from('profiles').update({'name': name}).eq('id', user.id);
+      }
+      // Keep the login's name in step too (checkout and payments read it).
+      try {
+        await client.auth.updateUser(UserAttributes(data: {'name': name, 'full_name': name}));
+      } catch (_) {}
       if (!mounted) return;
       setState(() => _profile = {...?_profile, 'name': name});
       HapticFeedback.lightImpact();

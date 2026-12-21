@@ -165,9 +165,11 @@ class _FleetRequestViewScreenState extends State<FleetRequestViewScreen>
 
   Future<void> _callGarage() async {
     final uri = ContactSettings.telUri();
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri);
+    } catch (_) {}
+    if (!opened) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -952,7 +954,7 @@ class _FleetRequestViewScreenState extends State<FleetRequestViewScreen>
         'report_reason': reason,
         'reporter': 'fleet',
         'report_type': 'fleet',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
 
       if (mounted) {

@@ -271,9 +271,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Future<void> _launchURL(String url) async {
     final Uri uri = Uri.parse(url);
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
+      // launchUrl directly: canLaunchUrl can say "no" on Android 11+ even
+      // when a browser is installed.
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -1090,7 +1090,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   /// what closes the booking.
   Future<void> _markEmergencyDone(Map booking) async {
     final otp = (1000 + math.Random().nextInt(9000)).toString();
-    final nowIso = DateTime.now().toIso8601String();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
     try {
       await Supabase.instance.client.from('bookings').update({
         'booking_status': 'Ready for Pickup',
@@ -1184,8 +1184,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Future<void> _callCustomer(String phone) async {
     final uri = Uri(scheme: 'tel', path: phone);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
+    var opened = false;
+    try {
+      opened = await launchUrl(uri);
+    } catch (_) {}
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the dialler. Call $phone from your phone app.')),
+      );
     }
   }
 

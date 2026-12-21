@@ -348,7 +348,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
     try {
       final supabase = Supabase.instance.client;
-      final nowIso = DateTime.now().toIso8601String();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
 
       final update = <String, dynamic>{
         'booking_status': 'Ready for Pickup',
@@ -431,7 +431,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
     try {
       final code = (1000 + math.Random().nextInt(9000)).toString();
-      final nowIso = DateTime.now().toIso8601String();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
 
       await Supabase.instance.client
           .from('bookings')
@@ -511,7 +511,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
     try {
       final code = (1000 + math.Random().nextInt(9000)).toString();
-      final nowIso = DateTime.now().toIso8601String();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
 
       await Supabase.instance.client
           .from('bookings')

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -185,6 +187,8 @@ class AuthField extends StatelessWidget {
     this.textInputAction,
     this.onSubmitted,
     this.prefixText,
+    this.focusNode,
+    this.revealBelow = 96,
   });
 
   final String label;
@@ -198,6 +202,11 @@ class AuthField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final String? prefixText;
+  final FocusNode? focusNode;
+
+  /// When the keyboard opens, keep this much of the page under the field in
+  /// view as well (the next field or the button), not just the field.
+  final double revealBelow;
 
   @override
   Widget build(BuildContext context) {
@@ -234,6 +243,10 @@ class AuthField extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: controller,
+                  focusNode: focusNode,
+                  // When the keyboard opens, the field is scrolled into view
+                  // below the status-bar strip, never under it.
+                  scrollPadding: EdgeInsets.fromLTRB(20, (AuthPage.coveredTopOf(context) ?? 0) + 20, 20, revealBelow),
                   keyboardType: keyboardType,
                   obscureText: obscure ?? false,
                   autocorrect: false,
@@ -461,40 +474,145 @@ class AuthLegalNote extends StatelessWidget {
   }
 }
 
-/// Page frame: light background, safe area, centred column (max 460 wide),
-/// scrolls with the keyboard.
+/// Page frame: light background, centred column (max 460 wide), scrolls
+/// with the keyboard and uses the full height of the screen.
+///
+/// The status bar — and [topBar], when there is one — sit on a solid strip
+/// that fades softly into the page, so the page slides under it when you
+/// scroll instead of being chopped off at a hard line.
 class AuthPage extends StatelessWidget {
   const AuthPage({super.key, required this.children, this.topBar});
 
   final List<Widget> children;
   final Widget? topBar;
 
+  /// Height of [topBar] (the sign-up / login bars are 4 + 48).
+  static const double topBarHeight = 52;
+
+  /// How much of the top of the page is covered by the status bar / top bar
+  /// strip (and its fade) — so content can be scrolled to sit just below it.
+  static double? coveredTopOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_AuthCoveredTop>()?.height;
+
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final bar = topBar != null ? topBarHeight : 0.0;
+    final solid = top + bar;
+    const fade = 18.0;
     return Scaffold(
       backgroundColor: AppColors.ink,
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (topBar != null) topBar!,
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 460),
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
+      body: _AuthCoveredTop(
+        height: solid + fade,
+        // (Tapping anywhere that isn't a field or button closes the keyboard —
+        // that's set once for the whole app in main.dart.)
+        child: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              top: false,
+              // Any size (small phone → iPad, portrait or landscape): the
+              // whole width scrolls, the column stays centred and at most 460
+              // wide, and short content sits in the middle of the screen.
+              child: LayoutBuilder(
+                builder: (context, c) => SingleChildScrollView(
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.only(top: solid + 8, bottom: 28),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: math.max(0.0, c.maxHeight - solid - 8 - 28)),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: children,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ],
+          ),
+          // Status bar (+ top bar) backdrop, fading into the page.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: solid + fade,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [AppColors.ink, AppColors.ink, AppColors.ink.withOpacity(0)],
+                    stops: [0, solid / (solid + fade), 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (topBar != null) Positioned(top: top, left: 0, right: 0, height: bar, child: topBar!),
+        ],
         ),
       ),
     );
   }
+}
+
+/// Swaps one block of a card for another smoothly: the height glides to
+/// the new size while the old content fades out and then the new content
+/// fades in — the two never sit on top of each other. Give [child] a key
+/// that changes when the content changes.
+class AuthSmoothSwap extends StatelessWidget {
+  const AuthSmoothSwap({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final d = still ? Duration.zero : const Duration(milliseconds: 380);
+    return AnimatedSize(
+      duration: d,
+      curve: Curves.easeInOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: d,
+        transitionBuilder: (child, a) {
+          final fade = CurvedAnimation(parent: a, curve: const Interval(0.5, 1.0, curve: Curves.easeOut));
+          return FadeTransition(
+            opacity: fade,
+            child: SlideTransition(
+              position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(fade),
+              child: child,
+            ),
+          );
+        },
+        // Only the new content sets the size, so the height moves in one go.
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            for (final p in previous) Positioned(top: 0, left: 0, right: 0, child: p),
+            if (current != null) current,
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _AuthCoveredTop extends InheritedWidget {
+  const _AuthCoveredTop({required this.height, required super.child});
+
+  final double height;
+
+  @override
+  bool updateShouldNotify(_AuthCoveredTop old) => old.height != height;
 }

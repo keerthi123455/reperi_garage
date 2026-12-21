@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../services/catalog_service.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../models/catalog_item.dart';
 
 class MonthlyWashScreen extends StatefulWidget {
@@ -96,44 +97,10 @@ class _MonthlyWashScreenState extends State<MonthlyWashScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Benefits
-                  _buildBenefitItem(
-                    icon: Icons.water_drop,
-                    title: '6 Water Washes / Week',
-                    description: 'Professional exterior cleaning',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildBenefitItem(
-                    icon: Icons.cleaning_services,
-                    title: '2 Interior Washes / Week',
-                    description: 'Complete interior cabin cleaning',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildBenefitItem(
-                    icon: Icons.notifications_active,
-                    title: 'Daily App Updates',
-                    description: 'Real-time notifications everyday',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildBenefitItem(
-                    icon: Icons.card_giftcard,
-                    title: 'Free Shampoo Wash',
-                    description:
-                        'If no update given on a particular day, get free shampoo wash',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildBenefitItem(
-                    icon: Icons.schedule,
-                    title: 'Flexible Timings',
-                    description: '4 AM - 9 AM (Except Wednesdays)',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildBenefitItem(
-                    icon: Icons.person_off,
-                    title: 'No Contact Required',
-                    description:
-                        'We pick up & drop your vehicle at your convenience',
-                  ),
+                  // Benefits — from the CRM (Packages → monthly wash plan →
+                  // "What's included", one line each, "Title — detail"),
+                  // falling back to the standard list.
+                  ..._benefitItems(),
                   const SizedBox(height: 40),
 
                   // Enroll Button
@@ -266,6 +233,10 @@ class _MonthlyWashScreenState extends State<MonthlyWashScreen> {
                                 onTap: () => setDialogState(
                                     () => selectedPlan = plan.detail('plan_type')),
                               ),
+                              if (plan.note.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                PackageNote(text: plan.note),
+                              ],
                               const SizedBox(height: 16),
                             ],
                             const SizedBox(height: 20),
@@ -452,6 +423,55 @@ class _MonthlyWashScreenState extends State<MonthlyWashScreen> {
         ),
       ),
     );
+  }
+
+  static const _benefitIcons = [
+    Icons.water_drop,
+    Icons.cleaning_services,
+    Icons.notifications_active,
+    Icons.card_giftcard,
+    Icons.schedule,
+    Icons.person_off,
+  ];
+
+  static const _defaultBenefits = [
+    ('6 Water Washes / Week', 'Professional exterior cleaning'),
+    ('2 Interior Washes / Week', 'Complete interior cabin cleaning'),
+    ('Daily App Updates', 'Real-time notifications everyday'),
+    ('Free Shampoo Wash', 'If no update given on a particular day, get free shampoo wash'),
+    ('Flexible Timings', '4 AM - 9 AM (Except Wednesdays)'),
+    ('No Contact Required', 'We pick up & drop your vehicle at your convenience'),
+  ];
+
+  /// "6 Water Washes / Week — Professional exterior cleaning" → (title, detail).
+  static (String, String) _splitBenefit(String line) {
+    for (final sep in [' — ', ' – ', ' - ', ': ']) {
+      final i = line.indexOf(sep);
+      if (i > 0) return (line.substring(0, i).trim(), line.substring(i + sep.length).trim());
+    }
+    return (line.trim(), '');
+  }
+
+  List<Widget> _benefitItems() {
+    List<String> lines = const [];
+    for (final plan in _plans) {
+      final f = plan.features.where((l) => l.trim().isNotEmpty).toList();
+      if (f.isNotEmpty) {
+        lines = f;
+        break;
+      }
+    }
+    final pairs = lines.isEmpty ? _defaultBenefits : [for (final l in lines) _splitBenefit(l)];
+    return [
+      for (var i = 0; i < pairs.length; i++) ...[
+        if (i > 0) const SizedBox(height: 16),
+        _buildBenefitItem(
+          icon: _benefitIcons[i % _benefitIcons.length],
+          title: pairs[i].$1,
+          description: pairs[i].$2,
+        ),
+      ],
+    ];
   }
 
   Widget _buildBenefitItem({

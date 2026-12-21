@@ -8,6 +8,7 @@ import '../theme/theme_controller.dart';
 import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../services/contact_settings.dart';
 
 /// Pollution-certificate pickup/drop-off offer screen.
@@ -115,6 +116,10 @@ class _PollutionScreenState extends State<PollutionScreen> {
                     onAvail: widget.onAvail ?? _bookNow,
                     onCall: _callSupport,
                   ),
+                  if ((CatalogService.byKey(PollutionScreen._serviceKey)?.note ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    PackageNote(text: CatalogService.byKey(PollutionScreen._serviceKey)!.note),
+                  ],
                   const SizedBox(height: 18),
                   const _TrackingCard(),
                 ],

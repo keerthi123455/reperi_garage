@@ -5,6 +5,7 @@ import '../theme/theme_controller.dart';
 import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../services/contact_settings.dart';
 
 /// "Servicing" (21-Step Inspection) packages — names, prices, taglines and
@@ -79,6 +80,28 @@ const _fullChecklist = {
     'Repair Recommendations',
   ],
 };
+
+/// The "Full checklist" for a package: set in the CRM (Packages → this
+/// package → Full checklist, saved as services.details.checklist =
+/// [{"title": "Engine", "items": ["Engine Oil Change", …]}, …]); the
+/// standard list above when the CRM hasn't set one.
+Map<String, List<String>> _checklistFor(_Tier tier) {
+  final raw = CatalogService.byKey(tier.key)?.details['checklist'];
+  if (raw is List) {
+    final out = <String, List<String>>{};
+    for (final g in raw) {
+      if (g is! Map) continue;
+      final title = (g['title'] ?? '').toString().trim();
+      final items = (g['items'] is List ? g['items'] as List : const [])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (title.isNotEmpty && items.isNotEmpty) out[title] = items;
+    }
+    if (out.isNotEmpty) return out;
+  }
+  return _fullChecklist;
+}
 
 // (feature, essential, premium, signature)
 const _comparisonRows = [
@@ -429,37 +452,12 @@ class _ServicingPackageScreenState extends State<ServicingPackageScreen>
                     style: TextStyle(color: AppColors.mut, fontSize: 13),
                   ),
                   const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: tier.highlights
-                        .take(5)
-                        .map((h) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: tier.accent.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.check_circle,
-                                      color: tier.accent, size: 13),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    h,
-                                    style: TextStyle(
-                                      color: AppColors.txt,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ))
-                        .toList(),
-                  ),
+                  IncludedChips(
+                lines: tier.highlights,
+                accent: tier.accent,
+                duration: CatalogService.byKey(tier.key)?.duration,
+                note: CatalogService.byKey(tier.key)?.note,
+              ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -794,7 +792,7 @@ class _ServicingPackageScreenState extends State<ServicingPackageScreen>
                     padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: _fullChecklist.entries
+                      children: _checklistFor(tier).entries
                           .map((entry) => Padding(
                                 padding: const EdgeInsets.only(bottom: 16),
                                 child: Column(

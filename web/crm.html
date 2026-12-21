@@ -261,6 +261,71 @@ th.num { text-align: right; }
 .skel { height: 90px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%); background-size: 200% 100%; animation: sk 1.2s infinite; border: 1px solid var(--line); }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
+/* ── Packages editor (21 Dec) ── */
+.pk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 76px; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .18s ease; }
+.pk-row:hover, .pk-row:focus-visible { background: var(--surface-2); outline: none; }
+.pk-scrim { position: fixed; inset: 0; z-index: 9000; background: rgba(8,12,20,0); display: flex; align-items: center; justify-content: center; padding: 20px; transition: background .26s ease; }
+.pk-scrim.on { background: rgba(8,12,20,.55); }
+.pk-sheet { width: min(1040px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; background: var(--bg); border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.35); opacity: 0; transform: translateY(14px) scale(.985); transition: opacity .26s ease, transform .32s cubic-bezier(.2,.8,.2,1); }
+.pk-scrim.on .pk-sheet { opacity: 1; transform: none; }
+.pk-head, .pk-foot { display: flex; align-items: center; gap: 10px; padding: 16px 20px; flex: none; background: var(--bg); border-radius: inherit; }
+.pk-head { border-bottom: 1px solid var(--line); }
+.pk-foot { border-top: 1px solid var(--line); flex-wrap: wrap; }
+.pk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding: 18px 20px; overflow: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+.pk-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pk-f { margin-bottom: 10px; } .pk-f label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.pk-f .input { width: 100%; box-sizing: border-box; } .pk-f textarea.input { height: auto; padding: 8px 10px; resize: vertical; }
+.pk-hint, .pk-count { font-size: 11px; color: var(--faint); }
+.pk-sec { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 800; margin: 8px 0 2px; font-size: 13px; }
+.pk-sec .secondary { font-weight: 400; font-size: 12px; }
+.pk-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; transition: opacity .18s ease, transform .18s ease; }
+.pk-line .input { flex: 1; min-width: 0; height: 36px; }
+.pk-line.cut .input { border-style: dashed; color: var(--muted); }
+.pk-line.out { opacity: 0; transform: translateX(10px); }
+.pk-tag { font-size: 11px; color: var(--faint); width: 48px; text-align: right; flex: none; }
+.pk-ib { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 8px; width: 30px; height: 30px; cursor: pointer; flex: none; transition: background .15s ease; }
+.pk-ib:hover { background: var(--surface-2); color: var(--text); }
+.pk-add { display: flex; gap: 8px; margin-top: 8px; } .pk-add .input { flex: 1; min-width: 0; }
+.pk-err { color: var(--red); font-size: 12.5px; min-height: 18px; margin-top: 4px; }
+.pk-check { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.pk-check summary { cursor: pointer; font-weight: 800; font-size: 13px; }
+.pk-group { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pk-gh { display: flex; gap: 6px; } .pk-gh .input { flex: 1; font-weight: 700; }
+.pk-prev { background: var(--surface-2); border-radius: 16px; padding: 12px; align-self: start; position: sticky; top: 0; }
+.pk-phone { background: #0A0A0A; border: 6px solid #1c1c1c; border-radius: 30px; padding: 16px 12px 20px; color: #F4F4F2; max-height: 560px; overflow: auto; font-family: Manrope, Inter, system-ui, sans-serif; }
+.pk-card { background: #141414; border: 1px solid #2a2a2a; border-radius: 20px; padding: 14px; }
+.pk-pop { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .4px; padding: 3px 8px; border-radius: 12px; margin: 0 4px 7px 0; }
+.pk-name { font-weight: 900; font-size: 15.5px; line-height: 1.25; word-break: break-word; }
+.pk-price { font-size: 21px; font-weight: 900; white-space: nowrap; }
+.pk-tagline { font-size: 11.5px; color: #9A9A95; margin-top: 6px; line-height: 1.4; }
+.pk-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; box-sizing: border-box; padding: 6px 10px; border-radius: 14px; font-size: 11.5px; font-weight: 600; margin: 0 6px 7px 0; animation: pkIn .32s cubic-bezier(.2,.8,.2,1) both; }
+.pk-chip i, .pk-li i { font-style: normal; font-size: 11px; }
+.pk-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes pkIn { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+.pk-more { font-size: 12px; font-weight: 700; margin-top: 2px; }
+.pk-time { display: inline-flex; gap: 5px; align-items: center; margin-top: 9px; font-size: 11.5px; font-weight: 700; color: #CFCFCB; background: #1d1d1d; border-radius: 10px; padding: 4px 9px; }
+.pk-time i { font-style: normal; }
+.pk-note { font-size: 11.5px; color: #9A9A95; margin-top: 10px; line-height: 1.4; word-break: break-word; }
+.pk-note.boxed { color: #C9A227; background: rgba(212,160,23,.10); border-radius: 10px; padding: 8px 10px; font-weight: 600; margin: 0 2px; }
+.pk-b2 { flex: 1; text-align: center; border-radius: 12px; padding: 9px 0; font-size: 11.5px; font-weight: 800; }
+.pk-dur { font-size: 11.5px; color: #9A9A95; margin: 12px 2px 0; }
+.pk-dt { font-weight: 900; font-size: 13px; margin: 16px 2px 6px; }
+.pk-li { display: flex; gap: 9px; font-size: 12px; color: #CFCFCB; margin: 7px 2px 0; line-height: 1.4; word-break: break-word; }
+.pk-li.small { color: #A9A9A4; margin-top: 4px; }
+.pk-gt { font-size: 11px; font-weight: 800; letter-spacing: .5px; margin: 12px 2px 4px; }
+.crm-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; z-index: 10000; transition: opacity .25s ease, transform .3s cubic-bezier(.2,.8,.2,1); pointer-events: none; max-width: calc(100vw - 32px); }
+.crm-toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 860px) {
+  .pk-scrim { padding: 0; align-items: flex-end; }
+  .pk-sheet { max-height: 100vh; height: 100%; border-radius: 0; transform: translateY(24px); }
+  .pk-grid { grid-template-columns: 1fr; padding: 14px 16px; }
+  .pk-prev { position: static; order: -1; }
+  .pk-phone { max-height: none; }
+  .pk-2 { grid-template-columns: 1fr; }
+  .pk-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pk-row > div:last-child { display: none; }
+  .pk-foot .btn { flex: 1; }
+}
 @media (max-width: 1100px) { .two, .three { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
   #app { grid-template-columns: 1fr; background: none; }
@@ -835,7 +900,7 @@ const TABS = [
   ['ybcod', 'Yellow Board COD'],
   ['rules', 'Assignment rules'], ['payqr', 'Payment QR'],
   ['homecms', 'Home content'],
-  ['prices', 'Prices'],
+  ['prices', 'Packages & prices'],
   ['contacts', 'Contact numbers'],
   ['appupdate', 'App update'],
   ['notify', 'Send notification'],
@@ -2127,6 +2192,26 @@ function cmsBodyHtml() {
     </div>`;
   }).join('');
 }
+// Which app screen a banner opens (home_content.tap_target). '' = the app's
+// own default for that banner.
+const CMS_TARGETS = [
+  ['Car', [['servicing', 'Car servicing packages'], ['washing', 'Car wash packages'], ['ac', 'AC service'], ['wheel', 'Wheel care packages'],
+    ['tyres', 'Tyres'], ['paint_packages', 'Paint care packages'], ['paint', 'Paint care'], ['lighting', 'Lights'],
+    ['detailing', 'Detailing & PPF'], ['denting', 'Denting'], ['car_spa', 'Car spa'], ['service_menu', 'Service menu'],
+    ['other_services', 'Other services'], ['spares', 'Spares'], ['claim', 'Insurance claim']]],
+  ['Bike', [['bike_servicing', 'Bike servicing'], ['bike_washing', 'Bike wash']]],
+  ['Other', [['pollution', 'Pollution certificate (PUC)'], ['inspection', 'Doorstep inspection'], ['monthly_wash', 'Monthly wash plans'],
+    ['roadside', 'Roadside assistance'], ['resolve', 'ReperiResolve'], ['battery', 'Battery enquiry'], ['fleet', 'Fleet'],
+    ['partner', 'Become a partner (website)'], ['services', 'All services'], ['none', 'Nothing (picture only)']]],
+];
+function cmsTargetSelect(r) {
+  const cur = r.tap_target || '';
+  return `<label class="secondary" style="font-size:11px;display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap">Opens
+    <select class="select" data-cms-target="${esc(r.id)}" data-cur="${esc(cur)}" style="height:30px;font-size:12px;max-width:230px">
+      <option value="" ${cur === '' ? 'selected' : ''}>Default for this banner</option>
+      ${CMS_TARGETS.map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}
+    </select></label>`;
+}
 function cmsRowHtml(r) {
   const img = r.image_url || (r.legacy_asset ? '' : '');
   const live = r.is_active;
@@ -2137,6 +2222,7 @@ function cmsRowHtml(r) {
     <div>
       <div style="font-weight:700">${esc(r.name)}</div>
       <div class="secondary" style="font-size:11px">${esc(r.key)} · ${r.width}×${r.height}${r.service_key ? ' · service: ' + esc(r.service_key) : ''}</div>
+      ${cmsTargetSelect(r)}
     </div>
     <div style="padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;text-align:center;${live ? 'background:#dcfce7;color:#166534' : 'background:#fee2e2;color:#991b1b'}">${live ? '● LIVE' : '○ OFFLINE'}</div>
     <div style="display:flex;gap:4px;justify-content:flex-end">
@@ -2154,6 +2240,11 @@ async function loadCms() {
 function bindCms() {
   document.querySelectorAll('[data-cms-retry]').forEach((b) => b.onclick = () => { cmsState = { list: null, err: '', editing: null, otpSentAt: 0, otp: '' }; loadCms(); });
   document.querySelectorAll('[data-cms-toggle]').forEach((b) => b.onclick = () => cmsConfirmOtp({ kind: 'toggle', id: b.dataset.cmsToggle }));
+  document.querySelectorAll('[data-cms-target]').forEach((sel) => sel.onchange = () => {
+    const target = sel.value;
+    sel.value = sel.dataset.cur; // shows the saved value until the code is verified
+    cmsConfirmOtp({ kind: 'target', id: sel.dataset.cmsTarget, target });
+  });
   document.querySelectorAll('[data-cms-edit]').forEach((b) => b.onclick = () => cmsOpenEditor(b.dataset.cmsEdit));
 }
 
@@ -2240,7 +2331,7 @@ async function cmsConfirmOtp(op) {
   // Clear any previous modal.
   document.getElementById('cmsOtp')?.remove();
   const html = `<div style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9999" id="cmsOtp">
-    <div style="width:420px;background:var(--bg);border-radius:14px;padding:24px">
+    <div style="width:min(420px, calc(100vw - 32px));box-sizing:border-box;background:var(--bg);border-radius:14px;padding:24px">
       <h3 style="margin:0 0 8px">🔐 Verify to save</h3>
       <p class="secondary" style="margin:0 0 14px;line-height:1.5">
         A 6-digit code was sent to <b>admin@trustkon.com</b>. Check that inbox and type it below. Code expires in 10 minutes.
@@ -2261,12 +2352,16 @@ async function cmsConfirmOtp(op) {
     try { await api('content_otp_send'); msg.style.color = 'var(--green)'; msg.textContent = 'Code sent. Check the inbox.'; }
     catch (e) { msg.style.color = 'var(--red)'; msg.textContent = e.message || "Couldn't send code"; }
   };
-  await sendCode();
+  // Buttons work straight away — even while the code email is still sending.
   document.getElementById('cmsOtpResend').onclick = sendCode;
   document.getElementById('cmsOtpCancel').onclick = () => document.getElementById('cmsOtp')?.remove();
-  document.getElementById('cmsOtpVerify').onclick = async () => {
+  const verifyBtn = document.getElementById('cmsOtpVerify');
+  let saving = false; // a double click must not save (or switch a tile) twice
+  verifyBtn.onclick = async () => {
+    if (saving) return;
     const otp = document.getElementById('cmsOtpInput').value.trim();
     if (!/^\d{6}$/.test(otp)) { msg.style.color = 'var(--red)'; msg.textContent = 'Enter the 6-digit code.'; return; }
+    saving = true; verifyBtn.disabled = true;
     msg.style.color = ''; msg.textContent = 'Saving…';
     try {
       if (op.kind === 'toggle') {
@@ -2284,23 +2379,37 @@ async function cmsConfirmOtp(op) {
         await api('contact_update', { key: op.key, value: op.value, otp });
       } else if (op.kind === 'appupdate') {
         await api('app_update_update', { key: op.key, value: op.value, otp });
+      } else if (op.kind === 'package') {
+        await api('services_save', { key: op.key, changes: op.changes, otp });
+      } else if (op.kind === 'target') {
+        await api('content_target', { id: op.id, target: op.target, otp });
       }
       document.getElementById('cmsOtp')?.remove();
+      if (op.kind === 'package') {
+        pkgDraft = null;
+        const ed = document.getElementById('pkgEditor');
+        if (ed) { ed.classList.remove('on'); setTimeout(() => ed.remove(), 260); }
+        crmToast('Saved — the app shows it within about 5 minutes');
+      }
       if (op.kind === 'contact') {
         contactState = { data: null, err: '' };
         await loadContacts();
       } else if (op.kind === 'appupdate') {
         appUpdState = { data: null, err: '' };
         await loadAppUpd();
-      } else if (op.kind === 'price') {
+      } else if (op.kind === 'price' || op.kind === 'package') {
         priceState = { list: null, err: '', q: priceState.q };
         await loadPrices();
       } else {
         cmsState = { list: null, err: '', editing: null, otpSentAt: 0, otp: '' };
         await loadCms();
       }
-    } catch (e) { msg.style.color = 'var(--red)'; msg.textContent = e.message || 'Save failed'; }
+    } catch (e) {
+      msg.style.color = 'var(--red)'; msg.textContent = e.message || 'Save failed';
+      saving = false; verifyBtn.disabled = false;
+    }
   };
+  sendCode();
 }
 
 // ── Send notification ──
@@ -2716,8 +2825,8 @@ let priceState = { list: null, err: '', q: '' };
 function prices() {
   afterRender.push(() => { if (!priceState.list && !priceState.err) loadPrices(); else bindPrices(); });
   return `<div style="max-width:1100px;display:grid;gap:16px">
-    <div class="card pad"><h3 style="margin:0 0 4px">Service prices</h3>
-      <div class="secondary">The <code>price</code> on each service. Change needs a 6-digit code sent to <b>admin@trustkon.com</b> (same OTP as Home content). "—" means priced after inspection; set a number here to make it bookable online.</div></div>
+    <div class="card pad"><h3 style="margin:0 0 4px">Packages &amp; prices</h3>
+      <div class="secondary">Everything written on every package in the app — name, price, how long it takes, the short line, what's included and the full checklist. Tap a package to edit it and see exactly how it looks in the app. Saving asks for the 6-digit code sent to <b>admin@trustkon.com</b>. The app shows changes within about 5 minutes.</div></div>
     <div style="padding:0 2px"><input class="input" id="priceSearch" placeholder="Search by name or key…" value="${esc(priceState.q)}" style="height:40px"></div>
     <div id="priceBody">${priceBodyHtml()}</div>
   </div>`;
@@ -2730,23 +2839,24 @@ function priceBodyHtml() {
   const shown = q ? list.filter((s) => (s.name + ' ' + s.key).toLowerCase().includes(q)) : list;
   const byType = { 'Main services': [], 'Add-ons': [] };
   for (const s of shown) (s.is_addon ? byType['Add-ons'] : byType['Main services']).push(s);
-  const section = (label, rows) => rows.length ? `<div class="card" style="padding:0;margin-bottom:14px">
+  const section = (label, rows) => rows.length ? `<div class="card" style="padding:0;margin-bottom:14px;overflow:hidden">
     <div style="padding:14px 16px;border-bottom:1px solid var(--line);font-weight:800">${esc(label)} <span class="secondary">(${rows.length})</span></div>
     ${rows.map(priceRowHtml).join('')}
   </div>` : '';
   return section('Main services', byType['Main services']) + section('Add-ons', byType['Add-ons']);
 }
 function priceRowHtml(s) {
-  const priceText = s.price == null ? '<span class="secondary">— (quote after inspection)</span>'
+  const priceText = s.price == null ? '<span class="secondary">Quote after inspection</span>'
     : `<b>₹${Number(s.price).toLocaleString('en-IN')}</b>`;
   const screens = Array.isArray(s.screens) ? s.screens.filter(Boolean).join(', ') : '';
-  return `<div style="display:grid;grid-template-columns:1fr 150px 100px;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)">
-    <div>
-      <div style="font-weight:700">${esc(s.name)} ${s.active ? '' : '<span class="pill" style="color:var(--red);margin-left:6px">INACTIVE</span>'}</div>
-      <div class="secondary" style="font-size:11px">${esc(s.key)}${screens ? ' · ' + esc(screens) : ''}</div>
+  const lines = Array.isArray(s.features) ? s.features.filter((x) => String(x || '').trim()).length : 0;
+  return `<div class="pk-row" data-price-edit="${esc(s.key)}" role="button" tabindex="0">
+    <div style="min-width:0">
+      <div style="font-weight:700">${esc(s.name)} ${s.active ? '' : '<span class="pill" style="color:var(--red);margin-left:6px">OFF</span>'}</div>
+      <div class="secondary" style="font-size:12px">${s.duration ? '⏱ ' + esc(s.duration) + ' · ' : ''}${lines} line${lines === 1 ? '' : 's'} included${screens ? ' · ' + esc(screens) : ''}</div>
     </div>
-    <div style="text-align:right;font-size:16px">${priceText}</div>
-    <div style="text-align:right"><button class="btn btn-primary" data-price-edit="${esc(s.key)}">Change</button></div>
+    <div style="text-align:right;font-size:16px;white-space:nowrap">${priceText}</div>
+    <div style="text-align:right"><span class="btn btn-primary">Edit</span></div>
   </div>`;
 }
 async function loadPrices() {
@@ -2759,7 +2869,10 @@ function bindPrices() {
   document.querySelectorAll('[data-price-retry]').forEach((b) => b.onclick = () => { priceState = { list: null, err: '', q: priceState.q }; loadPrices(); });
   const search = document.getElementById('priceSearch');
   if (search) search.oninput = () => { priceState.q = search.value; const el = document.getElementById('priceBody'); if (el) el.innerHTML = priceBodyHtml(); bindPrices(); };
-  document.querySelectorAll('[data-price-edit]').forEach((b) => b.onclick = () => priceOpenEditor(b.dataset.priceEdit));
+  document.querySelectorAll('[data-price-edit]').forEach((b) => {
+    b.onclick = () => pkgOpenEditor(b.dataset.priceEdit);
+    b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pkgOpenEditor(b.dataset.priceEdit); } };
+  });
 }
 function priceOpenEditor(key) {
   const row = priceState.list.find((s) => s.key === key);
@@ -2793,6 +2906,181 @@ function priceOpenEditor(key) {
     close();
     cmsConfirmOtp({ kind: 'price', key: row.key, price });
   };
+}
+
+function crmToast(text) {
+  const t = document.createElement('div'); t.className = 'crm-toast'; t.textContent = text;
+  document.body.appendChild(t); requestAnimationFrame(() => t.classList.add('on'));
+  setTimeout(() => { t.classList.remove('on'); setTimeout(() => t.remove(), 320); }, 2800);
+}
+
+// ── Package editor (21 Dec) ──
+// Edit everything written on one package, with a live preview of the app's
+// package card (top 4 "What's included" lines on the card, the rest behind
+// "+N more"). Saving goes through the same 6-digit code (services_save).
+const PKG_CARD_LINES = 4;
+const PKG_ACCENTS = ['#4FA3E3', '#D4A017', '#F5C842'];
+let pkgDraft = null;
+
+function pkgLines(v) { return Array.isArray(v) ? v.map((x) => String(x ?? '')) : []; }
+function pkgChecklist(row) {
+  const c = row.details && Array.isArray(row.details.checklist) ? row.details.checklist : [];
+  return c.map((g) => ({ title: String(g?.title ?? ''), items: pkgLines(g?.items) }));
+}
+function pkgOpenEditor(key) {
+  const row = (priceState.list || []).find((s) => s.key === key);
+  if (!row) return;
+  const siblings = (priceState.list || []).filter((s) => !s.is_addon && JSON.stringify(s.screens) === JSON.stringify(row.screens));
+  const accent = PKG_ACCENTS[Math.max(0, siblings.findIndex((s) => s.key === key)) % PKG_ACCENTS.length];
+  pkgDraft = {
+    key, row, accent,
+    name: row.name || '', price: row.price == null ? '' : String(row.price), duration: row.duration || '',
+    tagline: row.tagline || '', description: row.description ?? null, badge: row.badge ?? null,
+    features: pkgLines(row.features), checklist: pkgChecklist(row),
+    note: row.details && row.details.note ? String(row.details.note) : '',
+  };
+  pkgDraft.start = JSON.stringify(pkgSnapshot());
+  document.getElementById('pkgEditor')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="pk-scrim" id="pkgEditor" role="dialog" aria-modal="true" aria-label="Edit package">
+    <div class="pk-sheet">
+      <div class="pk-head">
+        <div style="min-width:0"><div class="secondary" style="font-size:12px">${esc(row.key)}${Array.isArray(row.screens) && row.screens.length ? ' · ' + esc(row.screens.join(', ')) : ''}</div>
+          <h3 style="margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="pkTitle"></h3></div>
+        <button class="btn" data-pk-close aria-label="Close">✕</button>
+      </div>
+      <div class="pk-grid">
+        <div class="pk-form" id="pkForm"></div>
+        <div class="pk-prev"><div class="secondary" style="font-size:12px;text-align:center;margin-bottom:8px">How it looks in the app</div><div class="pk-phone" id="pkPhone"></div></div>
+      </div>
+      <div class="pk-foot"><span class="secondary" id="pkState">No changes</span><span style="flex:1"></span>
+        <button class="btn" data-pk-close>Cancel</button><button class="btn btn-primary" id="pkSave">Save — asks for code</button></div>
+    </div></div>`);
+  requestAnimationFrame(() => document.getElementById('pkgEditor')?.classList.add('on'));
+  const close = () => {
+    if (pkgDirty() && !confirm('Close without saving your changes?')) return;
+    const el = document.getElementById('pkgEditor'); if (!el) return;
+    el.classList.remove('on'); setTimeout(() => el.remove(), 260);
+  };
+  document.querySelectorAll('[data-pk-close]').forEach((b) => b.onclick = close);
+  document.getElementById('pkgEditor').addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.getElementById('pkgEditor').addEventListener('click', (e) => { if (e.target.id === 'pkgEditor') close(); });
+  document.getElementById('pkSave').onclick = pkgSave;
+  pkgRenderForm(); pkgRenderPreview(true);
+}
+function pkgSnapshot() {
+  const d = pkgDraft;
+  return { name: d.name.trim(), price: d.price.trim(), duration: d.duration.trim(), tagline: d.tagline.trim(),
+    description: d.description == null ? null : d.description.trim(), badge: d.badge == null ? null : d.badge.trim(),
+    note: d.note.replace(/\s+/g, ' ').trim(),
+    features: d.features.map((x) => x.trim()).filter(Boolean),
+    checklist: d.checklist.map((g) => ({ title: g.title.trim(), items: g.items.map((x) => x.trim()).filter(Boolean) })).filter((g) => g.title && g.items.length) };
+}
+function pkgDirty() { return pkgDraft && JSON.stringify(pkgSnapshot()) !== pkgDraft.start; }
+function pkgField(id, label, value, opts = {}) {
+  return `<div class="pk-f${opts.wide ? ' wide' : ''}"><label for="${id}">${esc(label)}${opts.max ? ` <span class="pk-count" data-count="${id}"></span>` : ''}</label>
+    ${opts.area ? `<textarea class="input" id="${id}" rows="3" maxlength="${opts.max || 400}" placeholder="${esc(opts.ph || '')}">${esc(value)}</textarea>`
+      : `<input class="input" id="${id}" value="${esc(value)}" ${opts.num ? 'inputmode="numeric"' : ''} maxlength="${opts.max || 60}" placeholder="${esc(opts.ph || '')}">`}
+    ${opts.hint ? `<div class="pk-hint">${esc(opts.hint)}</div>` : ''}</div>`;
+}
+function pkgRenderForm() {
+  const d = pkgDraft;
+  const lineRow = (t, i, group) => `<div class="pk-line${group == null && i >= PKG_CARD_LINES ? ' cut' : ''}" data-i="${i}" ${group != null ? `data-g="${group}"` : ''}>
+      <input class="input" value="${esc(t)}" maxlength="60" aria-label="Line ${i + 1}">
+      ${group == null ? `<span class="pk-tag">${i < PKG_CARD_LINES ? 'on card' : 'inside'}</span>` : ''}
+      <button class="pk-ib" data-act="up" aria-label="Move up">↑</button><button class="pk-ib" data-act="down" aria-label="Move down">↓</button><button class="pk-ib" data-act="del" aria-label="Remove">✕</button>
+    </div>`;
+  document.getElementById('pkForm').innerHTML = `
+    <div class="pk-2">${pkgField('pkName', 'Name', d.name, { max: 60 })}${pkgField('pkPrice', 'Price (₹)', d.price, { num: true, max: 7, ph: 'Blank = quote after inspection' })}</div>
+    <div class="pk-2">${pkgField('pkDur', 'Takes', d.duration, { max: 30, ph: 'e.g. 4–5 hours' })}${d.badge !== null ? pkgField('pkBadge', 'Badge (optional)', d.badge, { max: 24, ph: 'e.g. Best value' }) : '<div></div>'}</div>
+    ${pkgField('pkTag', 'Short line under the name', d.tagline, { max: 120, wide: true })}
+    ${pkgField('pkNote', 'Note under the package (optional)', d.note, { max: 90, wide: true, ph: 'e.g. Consumables charged extra', hint: 'Shows under the package card and at checkout. Leave empty for none.' })}
+    ${d.description !== null ? pkgField('pkDesc', 'Longer description (shown on some screens)', d.description, { max: 400, area: true, wide: true }) : ''}
+    <div class="pk-sec"><span>What's included</span><span class="secondary">Top ${PKG_CARD_LINES} show on the card · the rest under "+ more"</span></div>
+    <div id="pkLines">${d.features.map((t, i) => lineRow(t, i, null)).join('')}</div>
+    <div class="pk-add"><input class="input" id="pkNew" maxlength="60" placeholder="Add a line — e.g. 41-point inspection"><button class="btn" id="pkAdd">＋ Add</button></div>
+    <div class="pk-err" id="pkErr" aria-live="polite"></div>
+    <details class="pk-check" ${d.checklist.length ? 'open' : ''}><summary>Full checklist <span class="secondary">(details screen · optional — empty uses the app's standard list)</span></summary>
+      <div id="pkGroups">${d.checklist.map((g, gi) => `<div class="pk-group" data-g="${gi}">
+        <div class="pk-gh"><input class="input" value="${esc(g.title)}" maxlength="40" placeholder="Section, e.g. Engine" data-gt="${gi}" aria-label="Section title"><button class="pk-ib" data-gdel="${gi}" aria-label="Remove section">✕</button></div>
+        ${g.items.map((t, i) => lineRow(t, i, gi)).join('')}
+        <button class="btn-link" data-gadd="${gi}" style="color:var(--blue);margin-top:6px">＋ Add item</button></div>`).join('')}</div>
+      <button class="btn" id="pkAddGroup" style="margin-top:8px">＋ Add section</button>
+    </details>`;
+  const bind = (id, k) => { const el = document.getElementById(id); if (el) el.oninput = () => { d[k] = el.value; pkgRenderPreview(false); }; };
+  bind('pkName', 'name'); bind('pkPrice', 'price'); bind('pkDur', 'duration'); bind('pkTag', 'tagline'); bind('pkDesc', 'description'); bind('pkBadge', 'badge'); bind('pkNote', 'note');
+  const list = (g) => g == null ? d.features : d.checklist[g].items;
+  document.querySelectorAll('#pkForm .pk-line').forEach((r) => {
+    const i = Number(r.dataset.i); const g = r.dataset.g == null ? null : Number(r.dataset.g);
+    const arr = list(g);
+    r.querySelector('input').oninput = (e) => { arr[i] = e.target.value; pkgRenderPreview(false); };
+    r.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
+      if (b.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+      else if (b.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+      else if (b.dataset.act === 'del') { r.classList.add('out'); setTimeout(() => { arr.splice(i, 1); pkgRenderForm(); pkgRenderPreview(true); }, 180); return; }
+      else return;
+      pkgRenderForm(); pkgRenderPreview(true);
+    });
+  });
+  const add = () => {
+    const n = document.getElementById('pkNew'); const v = n.value.trim(); const err = document.getElementById('pkErr');
+    if (!v) { err.textContent = 'Type the line first.'; return; }
+    if (d.features.length >= 20) { err.textContent = 'At most 20 lines.'; return; }
+    err.textContent = ''; d.features.push(v); pkgRenderForm(); pkgRenderPreview(true); document.getElementById('pkNew')?.focus();
+  };
+  document.getElementById('pkAdd').onclick = add;
+  document.getElementById('pkNew').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+  document.getElementById('pkNew').oninput = () => { document.getElementById('pkErr').textContent = ''; };
+  document.querySelectorAll('[data-gt]').forEach((el) => el.oninput = () => { d.checklist[Number(el.dataset.gt)].title = el.value; pkgRenderPreview(false); });
+  document.querySelectorAll('[data-gdel]').forEach((b) => b.onclick = () => { d.checklist.splice(Number(b.dataset.gdel), 1); pkgRenderForm(); pkgRenderPreview(false); });
+  document.querySelectorAll('[data-gadd]').forEach((b) => b.onclick = () => { d.checklist[Number(b.dataset.gadd)].items.push(''); pkgRenderForm(); });
+  document.getElementById('pkAddGroup').onclick = () => { d.checklist.push({ title: '', items: [''] }); pkgRenderForm(); };
+  pkgCounts();
+}
+function pkgCounts() {
+  document.querySelectorAll('#pkForm [data-count]').forEach((c) => { const el = document.getElementById(c.dataset.count); if (el) c.textContent = `${el.value.length}/${el.maxLength}`; });
+}
+function pkgRenderPreview(animate) {
+  const d = pkgDraft; if (!d) return;
+  pkgCounts();
+  document.getElementById('pkTitle').textContent = d.name || 'Package';
+  const a = d.accent;
+  const live = d.features.map((x) => x.trim()).filter(Boolean);
+  const price = d.price.trim() === '' ? 'Quote' : '₹' + Math.round(Number(d.price) || 0).toLocaleString('en-IN');
+  const chips = live.slice(0, PKG_CARD_LINES).map((x, i) => `<span class="pk-chip" style="background:${a}1f;${animate ? `animation-delay:${i * 45}ms` : 'animation:none'}"><i style="color:${a}">✔</i><span>${esc(x)}</span></span>`).join('');
+  const groups = pkgSnapshot().checklist;
+  document.getElementById('pkPhone').innerHTML = `
+    <div class="pk-card">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+        <div style="min-width:0">${d.row.popular ? `<div class="pk-pop" style="color:${a};background:${a}26">MOST POPULAR</div>` : ''}${d.badge ? `<div class="pk-pop" style="color:${a};background:${a}26">${esc(d.badge.toUpperCase())}</div>` : ''}
+          <div class="pk-name">${esc(d.name)}</div></div>
+        <div class="pk-price" style="color:${a}">${esc(price)}</div>
+      </div>
+      <div class="pk-tagline">${esc(d.tagline)}</div>
+      ${d.duration.trim() ? `<div class="pk-time"><i style="color:${a}">◷</i>${esc(d.duration.trim())}</div>` : ''}
+      <div style="margin-top:12px">${chips}</div>
+      ${live.length > PKG_CARD_LINES ? `<div class="pk-more" style="color:${a}">+${live.length - PKG_CARD_LINES} more ⌄</div>` : ''}
+      ${d.note.trim() ? `<div class="pk-note">ⓘ ${esc(d.note.trim())}</div>` : ''}
+      <div style="display:flex;gap:8px;margin-top:12px"><div class="pk-b2" style="border:1px solid #3a3a3a">VIEW DETAILS</div><div class="pk-b2" style="background:${a};color:#140f00">BOOK NOW</div></div>
+    </div>
+    <div class="pk-dt">What's included</div>
+    ${live.map((x) => `<div class="pk-li"><i style="color:${a}">✔</i><span>${esc(x)}</span></div>`).join('') || '<div class="pk-li" style="opacity:.6">No lines yet</div>'}
+    ${d.note.trim() ? `<div class="pk-dt">At checkout</div><div class="pk-note boxed">ⓘ ${esc(d.note.trim())}</div>` : ''}
+    ${groups.length ? `<div class="pk-dt">Full checklist</div>${groups.map((g) => `<div class="pk-gt" style="color:${a}">${esc(g.title.toUpperCase())}</div>${g.items.map((x) => `<div class="pk-li small">✓ ${esc(x)}</div>`).join('')}`).join('')}` : ''}`;
+  document.getElementById('pkState').textContent = pkgDirty() ? 'Unsaved changes' : 'No changes';
+}
+function pkgSave() {
+  const d = pkgDraft; if (!d) return;
+  const snap = pkgSnapshot(); const start = JSON.parse(d.start);
+  const err = document.getElementById('pkErr');
+  if (!snap.name) { err.textContent = 'Name can\'t be empty.'; return; }
+  if (snap.price !== '' && (!/^\d+$/.test(snap.price))) { err.textContent = 'Price must be a whole number (or blank).'; return; }
+  const changes = {};
+  for (const k of ['name', 'duration', 'tagline', 'description', 'badge', 'note']) if (snap[k] !== start[k]) changes[k] = snap[k];
+  if (snap.price !== start.price) changes.price = snap.price === '' ? null : Number(snap.price);
+  if (JSON.stringify(snap.features) !== JSON.stringify(start.features)) changes.features = snap.features;
+  if (JSON.stringify(snap.checklist) !== JSON.stringify(start.checklist)) changes.checklist = snap.checklist;
+  if (!Object.keys(changes).length) { err.textContent = 'Nothing changed yet.'; return; }
+  cmsConfirmOtp({ kind: 'package', key: d.key, changes, name: snap.name });
 }
 
 // Shrinks a photo in the browser before sending it (max 1600px JPEG).
@@ -3112,7 +3400,7 @@ function billSection(j, d) {
       <input class="input" data-k="name" value="${esc(l.name || '')}" placeholder="Item" style="height:36px">
       <input class="input" data-k="amount" type="number" step="0.01" value="${l.free ? 0 : esc(l.amount ?? '')}" placeholder="₹ incl. GST" style="height:36px">
       <select class="select" data-k="gst" style="height:36px"><option value="18" ${Number(l.gst) !== 5 ? 'selected' : ''}>18%</option><option value="5" ${Number(l.gst) === 5 ? 'selected' : ''}>5%</option></select>
-      <label class="secondary" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-k="free" ${l.free || Number(l.amount) === 0 ? 'checked' : ''}>Free</label>
+      <label class="secondary" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-k="free" ${l.free || (l.amount !== '' && l.amount != null && Number(l.amount) === 0) ? 'checked' : ''}>Free</label>
       <button type="button" class="btn-link" data-bill-del title="Remove" style="color:var(--red);font-size:16px">✕</button>
     </div>`;
   return `<h4>Bill</h4>
@@ -3154,7 +3442,16 @@ function bindBill(j) {
   const total = () => { form.querySelector('[data-bill-total]').textContent = 'New total ' + inr(readLines().reduce((s, l) => s + (l.amount || 0), 0)); };
   const wire = () => rows.querySelectorAll('[data-bill-del]').forEach((b) => b.onclick = () => { b.closest('[data-bill-row]').remove(); total(); });
   wire(); total();
-  form.addEventListener('input', total); form.addEventListener('change', total);
+  form.addEventListener('input', (e) => {
+    // Typing a real price into a row that was ticked Free un-ticks it, so the
+    // item isn't silently billed at ₹0.
+    if (e.target.matches('[data-k="amount"]') && Number(e.target.value) !== 0) {
+      const free = e.target.closest('[data-bill-row]')?.querySelector('[data-k="free"]');
+      if (free) free.checked = false;
+    }
+    total();
+  });
+  form.addEventListener('change', total);
   body.querySelector('[data-bill-edit]').onclick = () => form.classList.toggle('hidden');
   form.querySelector('[data-bill-add]').onclick = () => {
     rows.insertAdjacentHTML('beforeend', body.querySelector('[data-bill-row-tpl]').innerHTML); wire(); total();

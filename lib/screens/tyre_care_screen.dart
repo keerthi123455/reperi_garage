@@ -8,6 +8,7 @@ import '../services/contact_settings.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import 'payment_screen.dart';
 
 /// Wheel care — alignment, balancing (priced per wheel, 1–4 wheels), the
@@ -458,6 +459,11 @@ class _TyreCareScreenState extends State<TyreCareScreen> {
                 ),
               ],
             ),
+          ),
+        if (item.note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: PackageNote(text: item.note),
           ),
       ],
     );

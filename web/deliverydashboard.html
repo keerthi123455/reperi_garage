@@ -1756,6 +1756,27 @@
                 </div>`;
         }
 
+        // Marks pay-at-delivery add-ons Paid only if they still add up to the
+        // amount shown (record_addon_collection_v2 in addon_collect_exact.sql),
+        // so one the customer approved after this card loaded isn't marked Paid
+        // without being collected. Falls back to the older function if the new
+        // SQL hasn't been run yet.
+        async function recordAddonCollection(bookingId, method, shownAmount) {
+            let res = await sbClient.rpc('record_addon_collection_v2', {
+                p_booking_id: String(bookingId), p_method: method, p_amount: Number(shownAmount),
+            });
+            const err = res.error;
+            if (err && (err.code === 'PGRST202' || /record_addon_collection_v2/.test(err.message || ''))) {
+                res = await sbClient.rpc('record_addon_collection', { p_booking_id: String(bookingId), p_method: method });
+            }
+            if (res.error) {
+                const msg = res.error.message || String(res.error);
+                const m = /AMOUNT_CHANGED: (.*?)(?:\. Refresh|$)/.exec(msg);
+                if (m) throw new Error(m[1] + '. The customer changed their add-ons — check the new amount and collect again.');
+                throw res.error;
+            }
+        }
+
         async function collectCodAddons(key, btn) {
             const b = bookingsIndex[key];
             const due = b && codDueFor(b);
@@ -1764,8 +1785,7 @@
             if (!method) return;
             if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
             try {
-                const { error } = await sbClient.rpc('record_addon_collection', { p_booking_id: String(b.id), p_method: method });
-                if (error) throw error;
+                await recordAddonCollection(b.id, method, due.amount);
             } catch (e) {
                 alert('Could not save the add-on payment: ' + (e.message || e));
             }

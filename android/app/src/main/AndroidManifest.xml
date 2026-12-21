@@ -77,12 +77,21 @@
         android:label="Reperi Garage"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
+
+        <!-- Portrait only, tablets too. Android 16 ignores portrait locks on
+             tablets/foldables (screens 600dp+) for apps targeting SDK 36
+             unless the app opts out here. Google allows this opt-out for
+             SDK 36 only; it goes away with SDK 37. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         
         <!-- Main Activity for Flutter app -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -138,4 +147,35 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+
+    <!-- Android 11+ (API 30+) hides other apps from this one unless they're
+         declared here. Without this block url_launcher's canLaunchUrl()
+         returns false for phone calls and web links, so the Call / Call
+         garage / CALL US NOW / open-link buttons silently did nothing. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
 </manifest>

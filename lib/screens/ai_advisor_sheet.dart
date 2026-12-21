@@ -598,6 +598,16 @@ class _AiAdvisorSheetState extends State<AiAdvisorSheet>
         if (packages.isNotEmpty) 'recommendation': {'packages': packages},
         if (hints.isNotEmpty) 'hints': hints,
       };
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final serverText = details is Map ? details['message'] : null;
+      return {
+        'text': e.status == 401
+            ? 'Please sign in again to keep chatting with Reperi AI.'
+            : (serverText is String && serverText.isNotEmpty)
+                ? serverText
+                : "Sorry, I'm having trouble connecting right now. Please check your connection and try again in a moment, or tap Expert above to speak with someone directly.",
+      };
     } catch (e) {
       return {
         'text':

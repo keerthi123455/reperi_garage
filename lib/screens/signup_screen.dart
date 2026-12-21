@@ -8,11 +8,21 @@ import '../theme/app_colors.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/error_display.dart';
 import '../widgets/guest_sheets.dart';
+import '../widgets/otp_motion.dart';
 import 'home_screen.dart';
 import 'login_screen.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  const SignupScreen({super.key, this.fromLogin = false, this.returnOnSuccess = false});
+
+  /// Opened from the login screen's "Create an account" — then "Log in"
+  /// just goes back to it.
+  final bool fromLogin;
+
+  /// Opened (via that login) from the "sign in to continue" sheet: after
+  /// signing up, hand back to it instead of opening a fresh Home, so the
+  /// booking carries on.
+  final bool returnOnSuccess;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -37,6 +47,19 @@ class _SignupScreenState extends State<SignupScreen>
   bool _awaitingOtp = false;
   bool _verifyingOtp = false;
 
+  // Look only (OtpCodeEntry): checking → mechanic scene, verified → car
+  // drives off, each failure → shake + clear.
+  bool _checkingCode = false;
+  bool _otpVerified = false;
+  int _otpFailures = 0;
+
+  /// The "checking" wave shows for at least this long, so it never flashes.
+  static const _minCheck = Duration(milliseconds: 700);
+  Future<void> _holdUntil(DateTime started, Duration minimum) async {
+    final left = minimum - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future.delayed(left);
+  }
+
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
@@ -58,6 +81,15 @@ class _SignupScreenState extends State<SignupScreen>
 
   void _continueAsGuest() {
     if (!mounted) return;
+    if (widget.returnOnSuccess) {
+      // From the "sign in to continue" sheet: just step back (not signed up).
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return;
+      final navigator = Navigator.of(context);
+      navigator.popUntil((r) => identical(r, route));
+      navigator.pop(false);
+      return;
+    }
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -102,20 +134,26 @@ class _SignupScreenState extends State<SignupScreen>
       // .email, despite the send call being identical either way) both
       // confirms the email and returns a session, which is what then lets
       // _verifySignupOtp actually set the password.
-      await Supabase.instance.client.auth
-          .signInWithOtp(email: email, shouldCreateUser: true)
-          .timeout(const Duration(seconds: 15));
-
-      if (!mounted) return;
-
-      setState(() {
-        _awaitingOtp = true;
-        _isLoading = false;
-      });
-      ErrorDisplay.showPremiumToast(
+      // Same call as before — it now runs behind the full-screen "sending
+      // your code" animation, which switches to the code step (onSent)
+      // only once the email has really gone out.
+      await runOtpSending(
         context,
-        message: 'We sent a code to $email — enter it below to finish signing up.',
-        icon: Icons.mark_email_read_rounded,
+        email: email,
+        firstStep: 'Creating your account',
+        send: () => Supabase.instance.client.auth
+            .signInWithOtp(email: email, shouldCreateUser: true)
+            .timeout(const Duration(seconds: 15)),
+        onSent: () {
+          if (!mounted) return;
+          setState(() {
+            _awaitingOtp = true;
+            _isLoading = false;
+            _checkingCode = false;
+            _otpVerified = false;
+            otpController.clear();
+          });
+        },
       );
       return;
     } on TimeoutException {
@@ -141,6 +179,16 @@ class _SignupScreenState extends State<SignupScreen>
   // LoginScreen — looking like a logout. Clearing the whole stack here
   // guarantees Home is the first route.
   void _goHome() {
+    if (widget.returnOnSuccess) {
+      // Back to the login underneath with "signed up" — it closes itself
+      // too, and the "sign in to continue" sheet carries on the booking.
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return;
+      final navigator = Navigator.of(context);
+      navigator.popUntil((r) => identical(r, route));
+      navigator.pop(true);
+      return;
+    }
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -168,7 +216,11 @@ class _SignupScreenState extends State<SignupScreen>
       return;
     }
 
-    setState(() => _verifyingOtp = true);
+    setState(() {
+      _verifyingOtp = true;
+      _checkingCode = true;
+    });
+    final checkStarted = DateTime.now();
 
     try {
       // type: OtpType.signup, not .email — GoTrue categorizes a brand-new
@@ -184,17 +236,23 @@ class _SignupScreenState extends State<SignupScreen>
           .verifyOTP(email: email, token: code, type: OtpType.signup)
           .timeout(const Duration(seconds: 15));
 
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
 
       if (response.session == null) {
-        setState(() => _verifyingOtp = false);
-        ErrorDisplay.showPremiumError(
-          context,
-          error: 'invalid otp',
-          customMessage: 'That code is invalid or expired — request a new one.',
-        );
+        // Wrong / expired code: the boxes shake, the digits drop out and a
+        // red line says so (no toast).
+        setState(() {
+          _verifyingOtp = false;
+          _checkingCode = false;
+          _otpFailures++;
+        });
         return;
       }
+
+      // Right code → the car drives off while the account is finished.
+      setState(() => _otpVerified = true);
+      final verifiedAt = DateTime.now();
 
       // The OTP-created account has no password yet (signInWithOtp never
       // takes one) — now that verifyOTP has authenticated this session,
@@ -203,24 +261,34 @@ class _SignupScreenState extends State<SignupScreen>
         UserAttributes(password: password, data: {'phone': phone}),
       );
 
+      await _holdUntil(verifiedAt, const Duration(milliseconds: 2200));
       if (!mounted) return;
       _goHome();
     } on TimeoutException {
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
-      setState(() => _verifyingOtp = false);
+      // Not a wrong code — the connection was slow: keep the toast, no shake.
+      setState(() {
+        _verifyingOtp = false;
+        _checkingCode = false;
+        _otpVerified = false;
+      });
       ErrorDisplay.showPremiumError(
         context,
         error: 'timeout',
         customMessage: 'That took too long — check your internet connection and try again.',
       );
     } catch (e) {
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
-      setState(() => _verifyingOtp = false);
-      ErrorDisplay.showPremiumError(
-        context,
-        error: e,
-        customMessage: 'That code is invalid or expired — request a new one.',
-      );
+      // Wrong / expired code: the boxes shake, the digits drop out and a
+      // red line says so (no toast).
+      setState(() {
+        _verifyingOtp = false;
+        _checkingCode = false;
+        _otpVerified = false;
+        _otpFailures++;
+      });
     }
   }
 
@@ -231,9 +299,17 @@ class _SignupScreenState extends State<SignupScreen>
       // Re-sending is just another signInWithOtp call, same as sending the
       // first one — Supabase's own rate-limiting is what stops this being
       // spammed, not anything this app needs to track itself.
-      await Supabase.instance.client.auth
-          .signInWithOtp(email: email, shouldCreateUser: true)
-          .timeout(const Duration(seconds: 15));
+      await runOtpSending(
+        context,
+        email: email,
+        firstStep: 'Getting a fresh code',
+        send: () => Supabase.instance.client.auth
+            .signInWithOtp(email: email, shouldCreateUser: true)
+            .timeout(const Duration(seconds: 15)),
+        onSent: () {
+          if (mounted) setState(() => otpController.clear());
+        },
+      );
       if (!mounted) return;
       ErrorDisplay.showPremiumToast(
         context,
@@ -263,10 +339,11 @@ class _SignupScreenState extends State<SignupScreen>
   /// screen was opened from Login ("Create an account"), just go back.
   void _openLogin() {
     final navigator = Navigator.of(context);
-    if (navigator.canPop()) {
+    // Only go "back" when the screen underneath really is the login screen.
+    if (widget.fromLogin && navigator.canPop()) {
       navigator.pop();
     } else {
-      navigator.push(MaterialPageRoute(builder: (_) => const LoginScreen()));
+      navigator.push(MaterialPageRoute(builder: (_) => const LoginScreen(fromSignup: true)));
     }
   }
 
@@ -297,28 +374,81 @@ class _SignupScreenState extends State<SignupScreen>
         children: [
           const Center(child: AuthWordmark()),
           const SizedBox(height: 18),
-          const Center(child: AuthHero()),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 380),
+              switchInCurve: Curves.easeOutCubic,
+              child: _awaitingOtp
+                  ? const Padding(
+                      key: ValueKey('envelope'),
+                      padding: EdgeInsets.symmetric(vertical: 14),
+                      child: OtpEnvelopeBadge(),
+                    )
+                  : const AuthHero(key: ValueKey('hero')),
+            ),
+          ),
+          ),
           const SizedBox(height: 16),
-          AuthTitle(
-            title: _awaitingOtp ? 'Check your email' : 'Car & bike care\nat your doorstep',
-            subtitle: _awaitingOtp
-                ? 'Enter the code we sent to ${usernameController.text.trim()}.'
-                : 'Create your free account — it takes a minute.',
+          // AnimatedSize: when the subtitle goes 2 lines -> 1, the card below
+          // glides up instead of jumping while the mechanic is working.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            transitionBuilder: otpHandOffTransition,
+            child: AuthTitle(
+              // Title stays put while the code is checked (the boxes show
+              // that) — no flicker between "checking" and "try again".
+              key: ValueKey('$_awaitingOtp$_otpVerified'),
+              title: !_awaitingOtp
+                  ? 'Car & bike care\nat your doorstep'
+                  : _otpVerified
+                      ? "You're verified"
+                      : 'Check your email',
+              subtitle: !_awaitingOtp
+                  ? 'Create your free account — it takes a minute.'
+                  : _otpVerified
+                      ? 'Welcome to Reperi — setting things up…'
+                      : 'We sent a 6-digit code to ${usernameController.text.trim()}.',
+            ),
+          ),
           ),
           const SizedBox(height: 20),
-          AuthCard(child: _awaitingOtp ? _buildOtpVerifyStep() : _buildSignupFormStep()),
-          if (!_awaitingOtp) ...[
-            const SizedBox(height: 18),
-            const AuthOrDivider(),
-            const SizedBox(height: 18),
-            AuthGuestButton(onTap: _guestTapped),
-            const SizedBox(height: 16),
-            AuthSwitchLink(
-              question: 'Already have an account?',
-              action: 'Log in',
-              onTap: _openLogin,
+          // Form ↔ code step glide into each other (height + hand-off fade).
+          AuthCard(
+            child: AuthSmoothSwap(
+              child: KeyedSubtree(
+                key: ValueKey(_awaitingOtp),
+                child: _awaitingOtp ? _buildOtpVerifyStep() : _buildSignupFormStep(),
+              ),
             ),
-          ],
+          ),
+          AuthSmoothSwap(
+            child: _awaitingOtp
+                ? const SizedBox(key: ValueKey('code'), width: double.infinity)
+                : Column(
+                    key: const ValueKey('form'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 18),
+                      const AuthOrDivider(),
+                      const SizedBox(height: 18),
+                      AuthGuestButton(onTap: _guestTapped),
+                      const SizedBox(height: 16),
+                      AuthSwitchLink(
+                        question: 'Already have an account?',
+                        action: 'Log in',
+                        onTap: _openLogin,
+                      ),
+                    ],
+                  ),
+          ),
           const SizedBox(height: 10),
           const AuthLegalNote(),
         ],
@@ -392,15 +522,20 @@ class _SignupScreenState extends State<SignupScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AuthField(
-          label: 'Code from your email',
+        OtpCodeEntry(
           controller: otpController,
-          hint: '6-digit code',
-          icon: Icons.password_rounded,
-          keyboardType: TextInputType.number,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) {
+          // Same as the "Change email" button below.
+          onChangeEmail: _verifyingOtp
+              ? null
+              : () => setState(() {
+                    _awaitingOtp = false;
+                    otpController.clear();
+                  }),
+          checking: _checkingCode,
+          verified: _otpVerified,
+          failures: _otpFailures,
+          // The 6th digit does what tapping "Verify & continue" does.
+          onCompleted: () {
             if (!_verifyingOtp) _verifySignupOtp();
           },
         ),

@@ -75,7 +75,6 @@ Future<void> main() async {
   // no screen was designed to handle.
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
   ]);
 
   await Supabase.initialize(
@@ -167,9 +166,15 @@ class GarageApp extends StatelessWidget {
         final media = MediaQuery.of(context);
         final clampedScaler =
             media.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15);
-        final app = MediaQuery(
-          data: media.copyWith(textScaler: clampedScaler),
-          child: child!,
+        // Tapping anywhere that isn't a text field, button or other control
+        // closes the keyboard (controls still get their own taps first).
+        final app = GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: MediaQuery(
+            data: media.copyWith(textScaler: clampedScaler),
+            child: child!,
+          ),
         );
         return kIsWeb ? _WebFrame(child: app) : app;
       },

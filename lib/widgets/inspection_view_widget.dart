@@ -45,44 +45,34 @@ class _InspectionViewWidgetState extends State<InspectionViewWidget> {
     });
 
     try {
-      // Fetch pickup inspection
-      final pickupData = await supabase
-          .from('car_inspections')
-          .select()
-          .eq('booking_id', widget.bookingId)
-          .eq('type', 'pickup')
-          .maybeSingle();
-
-      // Fetch delivery inspection
-      final deliveryData = await supabase
-          .from('car_inspections')
-          .select()
-          .eq('booking_id', widget.bookingId)
-          .eq('type', 'delivery')
-          .maybeSingle();
-
-      List<Map> pickupPhotosList = [];
-      List<Map> deliveryPhotosList = [];
-
-      // Fetch pickup photos if inspection exists
-      if (pickupData != null) {
-        final photos = await supabase
-            .from('inspection_photos')
+      // A booking can have more than one inspection of a type (an older
+      // app version made a second one when a garage re-uploaded) — show
+      // them as one report with all the photos instead of failing.
+      Future<(Map?, List<Map>)> load(String type) async {
+        final rows = List<Map>.from(await supabase
+            .from('car_inspections')
             .select()
-            .eq('inspection_id', pickupData['id'])
-            .order('photo_order', ascending: true);
-        pickupPhotosList = List<Map>.from(photos);
+            .eq('booking_id', widget.bookingId)
+            .eq('type', type));
+        if (rows.isEmpty) return (null, <Map>[]);
+        final photos = <Map>[];
+        for (final row in rows) {
+          photos.addAll(List<Map>.from(await supabase
+              .from('inspection_photos')
+              .select()
+              .eq('inspection_id', row['id'])
+              .order('photo_order', ascending: true)));
+        }
+        // The latest description wins; the first row keeps the other fields.
+        final described = rows.lastWhere(
+          (r) => (r['description'] ?? '').toString().trim().isNotEmpty,
+          orElse: () => rows.first,
+        );
+        return ({...rows.first, 'description': described['description']}, photos);
       }
 
-      // Fetch delivery photos if inspection exists
-      if (deliveryData != null) {
-        final photos = await supabase
-            .from('inspection_photos')
-            .select()
-            .eq('inspection_id', deliveryData['id'])
-            .order('photo_order', ascending: true);
-        deliveryPhotosList = List<Map>.from(photos);
-      }
+      final (pickupData, pickupPhotosList) = await load('pickup');
+      final (deliveryData, deliveryPhotosList) = await load('delivery');
 
       if (!mounted) return;
 

@@ -488,6 +488,52 @@ interface Address {
   name: string | null;
 }
 
+/** Roadside: where the vehicle is RIGHT NOW, sent by the app as
+ *  options.location — a saved place (re-read from the customer's own
+ *  addresses) or the phone's current GPS position. null = not sent (the
+ *  default address is used, as before). */
+async function liveLocation(db: SupabaseClient, userId: string, raw: unknown): Promise<Address | null> {
+  if (!raw || typeof raw !== "object") return null;
+  const loc = raw as Record<string, unknown>;
+  const landmark = typeof loc.landmark === "string" ? loc.landmark.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  const withLandmark = (a: string) => (landmark ? `${a} (Landmark: ${landmark})` : a);
+
+  if (loc.source === "saved") {
+    const id = String(loc.address_id ?? "").trim();
+    if (!id) throw new ApiError("invalid_location", "Pick where your vehicle is.");
+    const { data, error } = await db
+      .from("user_addresses")
+      .select("id,name,address,latitude,longitude")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new ApiError("invalid_location", "That saved place couldn't be found. Please pick it again.");
+    return {
+      name: data.name ?? null,
+      address: withLandmark(String(data.address ?? "")),
+      latitude: data.latitude === null || data.latitude === undefined ? null : Number(data.latitude),
+      longitude: data.longitude === null || data.longitude === undefined ? null : Number(data.longitude),
+    };
+  }
+  if (loc.source === "gps") {
+    const lat = Number(loc.latitude);
+    const lng = Number(loc.longitude);
+    // Must be a real point in India.
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 6 || lat > 37.5 || lng < 68 || lng > 97.5) {
+      throw new ApiError("invalid_location", "We couldn't read your location. Please try again.");
+    }
+    const text = typeof loc.address === "string" ? loc.address.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+    return {
+      name: "Current location",
+      address: withLandmark(text || `Near ${lat.toFixed(5)}, ${lng.toFixed(5)}`),
+      latitude: lat,
+      longitude: lng,
+    };
+  }
+  return null;
+}
+
 async function defaultAddress(db: SupabaseClient, userId: string): Promise<Address | null> {
   const { data, error } = await db
     .from("user_addresses")
@@ -730,7 +776,12 @@ export async function createIntent(
         name: apt.name,
       };
     } else {
-      const address = await defaultAddress(db, user.id);
+      // Roadside help goes to where the vehicle is now (picked in the app),
+      // not the saved home address.
+      const rawOpts = (input.options && typeof input.options === "object" ? input.options : {}) as Record<string, unknown>;
+      const isRoadside = quote.services.some((s) => s.key === "roadside_assistance");
+      const live = isRoadside ? await liveLocation(db, user.id, rawOpts["location"]) : null;
+      const address = live ?? await defaultAddress(db, user.id);
       if (!address || !address.address || address.latitude === null || address.longitude === null) {
         throw new ApiError("address_required", "Add a pickup address to continue.");
       }
@@ -822,6 +873,65 @@ async function openAddons(db: SupabaseClient, user: User, raw: unknown): Promise
   return ids.map((id) => rows.find((r) => String(r.id) === id) as AddonRow);
 }
 
+/** Is a payment on this Razorpay order still going through (UPI waiting,
+ *  card authorised) or already taken? null = couldn't ask Razorpay. */
+async function razorpayOrderBusy(orderId: string): Promise<boolean | null> {
+  const keyId = Deno.env.get("RAZORPAY_KEY_ID");
+  const secret = Deno.env.get("RAZORPAY_KEY_SECRET");
+  if (!keyId || !secret) return null;
+  try {
+    const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+      headers: { Authorization: `Basic ${btoa(`${keyId}:${secret}`)}` },
+    });
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => null);
+    const items = (body?.items ?? []) as Array<{ status?: string }>;
+    return items.some((p) => p.status === "created" || p.status === "authorized" || p.status === "captured");
+  } catch {
+    return null;
+  }
+}
+
+/** Stops a second online payment for an add-on while an earlier one for it
+ *  may still land (e.g. "Pay" on one, then "Pay all" while UPI is pending)
+ *  — otherwise both go through and the customer pays twice. */
+async function refuseIfAddonPaymentPending(db: SupabaseClient, user: User, addons: AddonRow[]): Promise<void> {
+  const ids = new Set(addons.map((a) => String(a.id)));
+  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data, error } = await db
+    .from("payment_intents")
+    .select("id,options,razorpay_order_id,created_at,status")
+    .eq("user_id", user.id)
+    .eq("kind", "addon")
+    .in("status", ["created", "processing"])
+    .gte("created_at", since);
+  if (error) throw error;
+
+  for (const intent of (data ?? []) as Array<Record<string, unknown>>) {
+    const opts = (intent.options ?? {}) as Record<string, unknown>;
+    const listed = Array.isArray(opts["addon_ids"]) ? (opts["addon_ids"] as unknown[]) : [opts["addon_id"]];
+    const overlap = addons.filter((a) => listed.map(String).includes(String(a.id)) && ids.has(String(a.id)));
+    if (!overlap.length) continue;
+
+    const orderId = intent.razorpay_order_id ? String(intent.razorpay_order_id) : "";
+    if (intent.status === "processing") {
+      throw new ApiError("addon_payment_pending", pendingMessage(overlap), 409);
+    }
+    if (!orderId) continue; // checkout never opened
+    const busy = await razorpayOrderBusy(orderId);
+    // Couldn't reach Razorpay: play safe for 10 minutes after that checkout.
+    const recent = Date.now() - new Date(String(intent.created_at)).getTime() < 10 * 60 * 1000;
+    if (busy === true || (busy === null && recent)) {
+      throw new ApiError("addon_payment_pending", pendingMessage(overlap), 409);
+    }
+  }
+}
+
+function pendingMessage(addons: AddonRow[]): string {
+  const what = addons.length === 1 ? String(addons[0].package_name ?? "this add-on") : "these add-ons";
+  return `Your payment for ${what} is still being confirmed. It usually shows as paid within a minute — please check again shortly. You won't be charged twice.`;
+}
+
 /** Pay online now: one Razorpay checkout for one or more add-ons. */
 export async function createAddonIntent(
   db: SupabaseClient,
@@ -831,13 +941,19 @@ export async function createAddonIntent(
   if (!user) throw new ApiError("sign_in_required", "Please sign in again to pay.", 401);
   const addons = await openAddons(db, user, rawAddonIds);
   const ids = addons.map((a) => String(a.id));
+  await refuseIfAddonPaymentPending(db, user, addons);
 
+  // Paying online takes the add-on off "pay at delivery" straight away, so
+  // the garage / partner no longer sees COLLECT for money being paid online.
+  // If the customer closes the checkout, it's back to waiting in the app and
+  // they can pay again or pick "pay at delivery" again.
   const now = new Date().toISOString();
   for (const a of addons) {
     const { error } = await db
       .from("addon_services")
-      .update({ status: "Approved", approved_at: a.approved_at ?? now })
-      .eq("id", a.id);
+      .update({ status: "Approved", approved_at: a.approved_at ?? now, payment_method: null })
+      .eq("id", a.id)
+      .in("status", ["Requested", "Approved"]);
     if (error) throw error;
   }
 
@@ -1505,16 +1621,42 @@ async function insertBooking(db: SupabaseClient, intent: Intent, settings: Setti
     const addonIds = Array.isArray(listed) && listed.length
       ? listed.map((id) => String(id))
       : [String(intent.options["addon_id"])];
+    // An add-on already paid another way (cash, or an earlier checkout)
+    // keeps its own payment record; this payment is flagged for a refund
+    // instead of overwriting it.
+    const { data: already, error: readErr } = await db
+      .from("addon_services")
+      .select("id,package_name,price,razorpay_payment_id,collected_via")
+      .in("id", addonIds)
+      .eq("status", "Paid");
+    if (readErr) throw readErr;
+    const paidBefore = ((already ?? []) as AddonRow[]).filter((a) => String(a.razorpay_payment_id ?? "") !== String(paymentId));
+    if (paidBefore.length) {
+      const refund = paidBefore.reduce((sum, a) => sum + Number(a.price ?? 0), 0);
+      console.error(`DUPLICATE add-on payment ${paymentId}: ${paidBefore.length} add-on(s) were already paid — refund ₹${refund}.`);
+      await db
+        .from("payment_intents")
+        .update({
+          options: {
+            ...intent.options,
+            duplicate_paid_addons: paidBefore.map((a) => String(a.id)),
+            refund_due: refund,
+          },
+        })
+        .eq("id", intent.id);
+    }
     const { error } = await db
       .from("addon_services")
       .update({
         status: "Paid",
         payment_status: "paid",
+        payment_method: null,
         razorpay_order_id: intent.razorpay_order_id,
         razorpay_payment_id: paymentId,
         paid_at: new Date().toISOString(),
       })
-      .in("id", addonIds);
+      .in("id", addonIds)
+      .neq("status", "Paid");
     if (error) throw error;
     return addonIds[0];
   }

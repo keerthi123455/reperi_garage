@@ -137,13 +137,39 @@ List<HomeContentItem> _shown(List<HomeContentItem> items) =>
 ///     assets/images/tyres.jpeg), else
 ///  3. the picture itself (only works when it's a bundled asset).
 String _tapTarget(HomeContentItem item, List<String> stock) {
+  // 0. Chosen in the CRM ("Opens") — wins over everything else.
+  final chosen = item.tapTarget?.trim() ?? '';
+  if (chosen.isNotEmpty) return '$kTargetPrefix$chosen';
   final legacy = item.legacyAsset?.trim() ?? '';
   if (legacy.isNotEmpty) return legacy;
-  final name = item.key.contains(':') ? item.key.split(':').last.toLowerCase() : item.key.toLowerCase();
-  for (final asset in stock) {
+  final name = _norm(item.key.contains(':') ? item.key.split(':').last : item.key);
+  String stemOf(String asset) {
     final file = asset.split('/').last.toLowerCase();
-    final stem = file.contains('.') ? file.substring(0, file.lastIndexOf('.')) : file;
-    if (stem == name) return asset;
+    return _norm(file.contains('.') ? file.substring(0, file.lastIndexOf('.')) : file);
+  }
+  for (final asset in stock) {
+    if (stemOf(asset) == name) return asset;
+  }
+  // Close match ('wheel' → wheelmanagement, 'lighting' → lighting_services_banner).
+  if (name.length >= 3) {
+    for (final asset in stock) {
+      final stem = stemOf(asset);
+      if (stem.startsWith(name) || name.startsWith(stem)) return asset;
+    }
   }
   return item.displaySrc ?? '';
+}
+
+String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+/// A tap target chosen in the CRM looks like 'target:pollution'.
+const String kTargetPrefix = 'target:';
+
+/// The CRM's "Opens" choice for a standalone banner ('banner:ppf' …), or
+/// null when it should keep its own default.
+String? bannerTapTarget(String cmsKey) {
+  for (final i in HomeContentService.all) {
+    if (i.key == cmsKey) return (i.tapTarget?.isNotEmpty ?? false) ? i.tapTarget : null;
+  }
+  return null;
 }

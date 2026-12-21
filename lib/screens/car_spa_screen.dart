@@ -3,6 +3,7 @@ import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/included_lines.dart';
 import '../widgets/catalog_gate.dart';
 
 class CarSpaScreen extends StatefulWidget {
@@ -52,6 +53,7 @@ class _CarSpaScreenState extends State<CarSpaScreen> {
             'duration': items[i].duration,
             'details': items[i].description,
             'features': items[i].features,
+            'note': items[i].note,
             'icon': _icons[i % _icons.length],
           },
       ];
@@ -411,46 +413,14 @@ class _CarSpaScreenState extends State<CarSpaScreen> {
 
                                         const SizedBox(height: 12),
 
-                                        Column(
-                                          children: (pkg['features'] as List<String>)
-                                              .asMap()
-                                              .entries
-                                              .map((entry) {
-                                            return Padding(
-                                              padding: EdgeInsets.only(
-                                                bottom: entry.key <
-                                                        (pkg['features'] as List).length - 1
-                                                    ? 10
-                                                    : 0,
-                                              ),
-                                              child: Row(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Container(
-                                                    margin: const EdgeInsets.only(top: 5),
-                                                    width: 5,
-                                                    height: 5,
-                                                    decoration: const BoxDecoration(
-                                                      color: _gold,
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Expanded(
-                                                    child: Text(
-                                                      entry.value,
-                                                      style: TextStyle(
-                                                        color: AppColors.txt.withOpacity(0.7),
-                                                        fontSize: 14,
-                                                        height: 1.5,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          }).toList(),
-                                        ),
+                                        IncludedList(
+  lines: pkg['features'] as List<String>,
+  accent: _gold,
+  note: pkg['note'] as String?,
+  bullet: IncludedBullet.dot,
+  fontSize: 14,
+  textColor: AppColors.txt.withOpacity(0.7),
+),
 
                                         const SizedBox(height: 20),
 

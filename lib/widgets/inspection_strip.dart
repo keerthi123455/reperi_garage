@@ -6,13 +6,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/catalog_service.dart';
 
 /// Home screen strip: yellow card, navy text —
-///   "Car inspection at your location within [2 hours]      ₹199 ›"
-/// with a little looping story drawn below the text (9 s):
+///   "Car inspection at your door in [30 mins]      ₹199 ›"
+/// with a little looping story drawn below the text (12 s — slow enough to
+/// read each caption):
 ///   1. a blue car breaks down (smoke, hazards blinking)
 ///   2. a man in a suit walks up, spots it and makes a call
 ///   3. a Reperi mechanic rides in on a scooter
 ///   4. he fixes it on the spot (spanner + sparks), the smoke stops
-///   5. green tick, the car bounces, the man waves — "2 hours" lights up
+///   5. green tick, the car bounces, the man waves — "30 mins" lights up
 ///
 /// All drawn in code (no image / video assets). With the phone's "reduce
 /// motion" setting on, it shows one still frame of the fixed car.
@@ -37,7 +38,7 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
   static const Color _navy = Color(0xFF022B57);
 
   /// One full story. Frame shown when "reduce motion" is on: the fixed car.
-  static const Duration _loop = Duration(milliseconds: 9000);
+  static const Duration _loop = Duration(milliseconds: 12000);
   static const double _stillFrame = 0.80;
 
   late final AnimationController _c = AnimationController(vsync: this, duration: _loop);
@@ -72,7 +73,7 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
       duration: const Duration(milliseconds: 120),
       child: Semantics(
         button: true,
-        label: 'Car inspection at your location within 2 hours, $price rupees. Book.',
+        label: 'Car inspection at your door in 30 minutes, $price rupees. Book.',
         excludeSemantics: true,
         child: Material(
           color: _yellow,
@@ -159,7 +160,7 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
     );
   }
 
-  /// "2 hours" lights up (navy box, yellow text) once the car is fixed.
+  /// "30 mins" lights up (navy box, yellow text) once the car is fixed.
   static double _chipGlow(double t) => _kf(t, const [[0, 0], [81, 0], [82, 1], [96, 1], [97, 0]]);
 
   Widget _text(double k) {
@@ -171,7 +172,7 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
         borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
-        '2 hours',
+        '30 mins',
         maxLines: 1,
         style: base.copyWith(
           fontWeight: FontWeight.w900,
@@ -186,8 +187,8 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
       TextSpan(
         style: base,
         children: [
-          const TextSpan(text: 'Car inspection at your location '),
-          TextSpan(text: 'within ', style: base.copyWith(fontWeight: FontWeight.w600)),
+          const TextSpan(text: 'Car inspection at your door '),
+          TextSpan(text: 'in ', style: base.copyWith(fontWeight: FontWeight.w600)),
           WidgetSpan(alignment: PlaceholderAlignment.middle, child: chip),
         ],
       ),
@@ -196,14 +197,14 @@ class _InspectionStripState extends State<InspectionStrip> with SingleTickerProv
 
   // ── Captions (top-left pill, one per stage) ─────────────────────────────
   static const List<String> _capText = [
-    "OH NO ISSUE WITH MY CAR!!!!!",
-    "But I don't know what it is",
-    "Wait..... I'll call REPERI",
-    "Then that person will come inspect",
-    "ISSUE identified!!!! with OBD scan",
-    "Quote provided and resolved within 30 minutes",
+    "OH NO! Car trouble!",
+    "What's wrong with it?",
+    "Calling REPERI...",
+    "EXPERT MECHANIC in minutes",
+    "OBD scan finds the ISSUE",
+    "Quote + fix in 30 mins",
   ];
-  // [[percent of the 9 s story, opacity], …] — each line shows with the
+  // [[percent of the 12 s story, opacity], …] — each line shows with the
   // part of the picture it matches.
   static const List<List<List<double>>> _capKeys = [
     [[0, 0], [1, 0], [3, 1], [11, 1], [13, 0]], // car smoking, man walking up
@@ -268,11 +269,11 @@ double _kf(double t, List<List<double>> k, [Curve curve = Curves.linear]) {
 class _StoryPainter extends CustomPainter {
   _StoryPainter(this.t);
 
-  /// 0..1 through the 9-second story.
+  /// 0..1 through the 12-second story.
   final double t;
 
   static const double viewW = 340, viewH = 124;
-  static const double _loopMs = 9000;
+  static const double _loopMs = 12000;
 
   static const Color _navy = Color(0xFF022B57);
   static const Color _yellow = Color(0xFFFDF003);

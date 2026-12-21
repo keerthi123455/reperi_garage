@@ -469,7 +469,83 @@ class _HomeScreenState extends State<HomeScreen> {
   /// opens. Tapping a slide that isn't already centered just brings it to
   /// center (see `BannerCoverflow.onSelect`) — this only fires for a
   /// second, deliberate tap on the slide that's already selected.
+  /// Opens the screen a banner was pointed at in the CRM (Home content →
+  /// "Opens"). Ids match BANNER_TARGETS in supabase/functions/crm-api.
+  void _openTarget(String id) {
+    switch (id) {
+      case 'servicing':
+        _openCoverflowPackage('assets/images/service.jpg');
+      case 'washing':
+        _openCoverflowPackage('assets/images/washing.jpg');
+      case 'wheel':
+        _openCoverflowPackage('assets/images/wheelmanagement.jpg');
+      case 'paint_packages':
+        _openCoverflowPackage('assets/images/paintcare.jpg');
+      case 'ac':
+        _openCoverflowPackage('assets/images/ac.jpg');
+      case 'lighting':
+        _openCoverflowPackage('assets/images/lighting_services_banner.jpeg');
+      case 'other_services':
+        _openCoverflowPackage('assets/images/other_services_banner.jpeg');
+      case 'tyres':
+        _openServiceBanner('assets/images/tyres.jpeg');
+      case 'spares':
+        _openServiceBanner('assets/images/spares.jpeg');
+      case 'service_menu':
+        _openServiceBanner('assets/images/servicing.jpeg');
+      case 'paint':
+        _openServiceBanner('assets/images/painting.jpeg');
+      case 'detailing':
+        _openServiceBanner('assets/images/detailing.jpeg');
+      case 'denting':
+        _openServiceBanner('assets/images/dent.jpeg');
+      case 'car_spa':
+        _openServiceBanner('assets/images/carspa.jpeg');
+      case 'claim':
+        _openServiceBanner('assets/images/claim.jpeg');
+      case 'bike_servicing':
+        _openTwoWheelerCoverflowPackage('assets/images/servicing_twowheeler.jpeg');
+      case 'bike_washing':
+        _openTwoWheelerCoverflowPackage('assets/images/washing_twowheeler.jpeg');
+      case 'pollution':
+        _openPollutionScreen();
+      case 'inspection':
+        _openInspectionScreen();
+      case 'monthly_wash':
+        _openSubscriptions();
+      case 'roadside':
+        _openRoadsideAssistance();
+      case 'resolve':
+        _openReperiResolve();
+      case 'battery':
+        _showBatteryEnquirySheet();
+      case 'fleet':
+        _openFleetManagement();
+      case 'partner':
+        _openExternalUrl('https://trustkon.com/vendorform');
+      case 'services':
+        _openServices();
+      default:
+        break; // 'none' or unknown: picture only
+    }
+  }
+
+  /// A standalone banner's tap: the CRM's "Opens" choice if one is set,
+  /// otherwise the banner's own screen.
+  VoidCallback _bannerTap(String cmsKey, VoidCallback fallback) => () {
+        final chosen = bannerTapTarget(cmsKey);
+        if (chosen != null) {
+          _openTarget(chosen);
+        } else {
+          fallback();
+        }
+      };
+
   void _openCoverflowPackage(String assetPath) {
+    if (assetPath.startsWith(kTargetPrefix)) {
+      _openTarget(assetPath.substring(kTargetPrefix.length));
+      return;
+    }
     final vehicle = _activeVehicle;
     final vehicleId = vehicle?.id ?? '';
 
@@ -497,6 +573,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// coverflow — both slides now get their own bike-specific pricing/
   /// checklist screens instead of reusing the four-wheeler package screens.
   void _openTwoWheelerCoverflowPackage(String assetPath) {
+    if (assetPath.startsWith(kTargetPrefix)) {
+      _openTarget(assetPath.substring(kTargetPrefix.length));
+      return;
+    }
     final vehicle = _activeVehicle;
     final vehicleId = vehicle?.id ?? '';
 
@@ -516,6 +596,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Maps a "2D" service banner's image filename to the screen it opens.
   void _openServiceBanner(String assetPath) {
+    if (assetPath.startsWith(kTargetPrefix)) {
+      _openTarget(assetPath.substring(kTargetPrefix.length));
+      return;
+    }
     // Neither of these is tied to a specific vehicle.
     if (assetPath == 'assets/images/detailing.jpeg') {
       Navigator.push(
@@ -633,6 +717,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openAiAdvisor() async {
+    // Reperi AI is for signed-in customers only (the server refuses guests).
+    if (!await requireAccount(
+      context,
+      title: 'Sign in to chat with Reperi AI',
+      subtitle: 'Create a free account or sign in — then ask anything about your vehicle.',
+    )) return;
+    if (!mounted) return;
     // Explicit opt-in before anything goes to the third-party AI service.
     if (!await ensureAiConsent(context)) return;
     if (!mounted) return;
@@ -1132,7 +1223,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: PromoBanner(
                             assetPath: kMonthlyWashBanner,
                             aspectRatio: 1269 / 301,
-                            onTap: _openSubscriptions,
+                            onTap: _bannerTap('banner:monthlywash', _openSubscriptions),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -1156,11 +1247,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             aspectRatio: 853 / 1280,
                             left: TwoUpBannerItem(
                               assetPath: kPollutionBanner,
-                              onTap: () => _openPollutionScreen(),
+                              onTap: _bannerTap('banner:pollution', _openPollutionScreen),
                             ),
                             right: TwoUpBannerItem(
                               assetPath: kInspectionBanner,
-                              onTap: () => _openInspectionScreen(),
+                              onTap: _bannerTap('banner:inspection', _openInspectionScreen),
                             ),
                           ),
                         ),
@@ -1287,14 +1378,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: PromoBanner(
                             assetPath: kPpfBanner,
                             aspectRatio: 1280 / 426,
-                            onTap: () {
+                            onTap: _bannerTap('banner:ppf', () {
                               Navigator.push(
                                 context,
                                 premiumPageRoute(
                                   (_) => const DetailingPackagesScreen(),
                                 ),
                               );
-                            },
+                            }),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -1317,7 +1408,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: PromoBanner(
                             assetPath: kEmergencyBanner,
                             aspectRatio: 1280 / 511,
-                            onTap: _openRoadsideAssistance,
+                            onTap: _bannerTap('banner:emergency', _openRoadsideAssistance),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -1341,15 +1432,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             items: [
                               AutoBannerItem(
                                 assetPath: kBatteryBanner,
-                                onTap: _showBatteryEnquirySheet,
+                                onTap: _bannerTap('banner:battery', _showBatteryEnquirySheet),
                               ),
                               AutoBannerItem(
                                 assetPath: kFleetBanner,
-                                onTap: _openFleetManagement,
+                                onTap: _bannerTap('banner:fleet', _openFleetManagement),
                               ),
                               AutoBannerItem(
                                 assetPath: kPartnerBanner,
-                                onTap: () => _openExternalUrl('https://trustkon.com/vendorform'),
+                                onTap: _bannerTap('banner:partner', () => _openExternalUrl('https://trustkon.com/vendorform')),
                               ),
                             ],
                           ),

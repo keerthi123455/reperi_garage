@@ -6,6 +6,7 @@ import '../screens/services_screen.dart';
 import '../screens/vehicle_bookings_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'requirements.dart';
+import 'guest_sheets.dart';
 import 'ai_consent.dart';
 
 /// Shared navigation for the four [BottomNavBar] destinations — Home (0),
@@ -63,6 +64,13 @@ void handleBottomNavSelect(
 /// book it, which AiAdvisorSheet's own "add a vehicle" prompt covers, so
 /// opening the sheet itself is never blocked.
 Future<void> openAiAdvisor(BuildContext context, Map<String, dynamic>? activeVehicle) async {
+  // Reperi AI is for signed-in customers only (the server refuses guests).
+  if (!await requireAccount(
+    context,
+    title: 'Sign in to chat with Reperi AI',
+    subtitle: 'Create a free account or sign in — then ask anything about your vehicle.',
+  )) return;
+  if (!context.mounted) return;
   // Explicit opt-in before anything goes to the third-party AI service.
   if (!await ensureAiConsent(context)) return;
   if (!context.mounted) return;

@@ -822,6 +822,7 @@ class _AddressInputSheetState extends State<_AddressInputSheet> {
   // address instead).
   bool _useManualEntry = false;
   bool isGeocoding = false;
+  bool _saving = false; // stops a double tap saving the address twice
   final _streetController = TextEditingController();
   final _cityController = TextEditingController();
   final _pincodeController = TextEditingController();
@@ -1030,6 +1031,7 @@ class _AddressInputSheetState extends State<_AddressInputSheet> {
 
   /// Save address to database
   Future<void> _saveAddress() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     final name = widget.nameController.text.trim();
     final details = widget.detailsController.text.trim();
@@ -1067,8 +1069,9 @@ class _AddressInputSheetState extends State<_AddressInputSheet> {
     final address =
         details.isEmpty ? resolvedAddress : '$details, $resolvedAddress';
 
+    setState(() => _saving = true);
     try {
-      await widget.addressService.addAddress(
+      final saved = await widget.addressService.addAddress(
         name: name,
         address: address,
         latitude: lat,
@@ -1081,11 +1084,22 @@ class _AddressInputSheetState extends State<_AddressInputSheet> {
       );
 
       if (!mounted) return;
+      setState(() => _saving = false);
+
+      if (!saved) {
+        // Keep the sheet open so nothing typed is lost.
+        await _showSimpleDialog(
+          "Couldn't Save Address",
+          'Please check your internet connection and tap Save Address again.',
+        );
+        return;
+      }
 
       // Call parent callback to show success message and close sheet
       widget.onSaved();
     } catch (e) {
       if (!mounted) return;
+      setState(() => _saving = false);
 
       // Let the parent close this sheet and show a plain-English error.
       widget.onError(e);
@@ -1366,8 +1380,8 @@ class _AddressInputSheetState extends State<_AddressInputSheet> {
                   // ===== SAVE BUTTON =====
                   _GoldButton(
                     label: 'Save Address',
-                    loading: isGeocoding,
-                    onTap: isGeocoding ? null : _saveAddress,
+                    loading: isGeocoding || _saving,
+                    onTap: (isGeocoding || _saving) ? null : _saveAddress,
                   ),
                 ],
               ),

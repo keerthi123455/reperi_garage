@@ -12,6 +12,7 @@ import 'package:reperi_garage/widgets/guest_sheets.dart';
 import 'package:reperi_garage/services/guest_mode.dart';
 import 'package:reperi_garage/theme/app_colors.dart';
 import 'package:reperi_garage/widgets/auth_ui.dart';
+import 'package:reperi_garage/widgets/otp_motion.dart';
 
 // Same project URL/anon key as Supabase.initialize() in main.dart — used
 // to spin up a throwaway SupabaseClient for the admin OTP reset flow below
@@ -22,7 +23,7 @@ const String _supabaseAnonKey =
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtdnhxanlvcWZpbmJycHVic3ZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzQyNDcsImV4cCI6MjA5MjgxMDI0N30.NAxb2XnicLSaBoA4kpTFmmutT68Z2ksu-T-P_NUxy5E';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.returnOnSuccess = false});
+  const LoginScreen({super.key, this.returnOnSuccess = false, this.fromSignup = false});
 
   /// Opened on top of a "sign in to continue" sheet (lib/widgets/
   /// guest_sheets.dart). A customer login then just closes this screen
@@ -31,6 +32,12 @@ class LoginScreen extends StatefulWidget {
   /// a fresh Home — which left the sheet underneath closing that new Home
   /// and showing a black screen.
   final bool returnOnSuccess;
+
+  /// Opened from the sign-up screen's "Log in" link — then "Create an
+  /// account" just goes back to it (keeping what was typed). Opened from
+  /// anywhere else (Home as a guest, the "sign in to continue" sheet, after
+  /// logging out…), "Create an account" opens the sign-up screen.
+  final bool fromSignup;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -52,6 +59,24 @@ class _LoginScreenState extends State<LoginScreen>
   bool _clientOtpMode = true;
   bool _otpSent = false;
   bool _otpLoading = false;
+
+  // Look only (OtpCodeEntry): checking → mechanic scene, verified → car
+  // drives off, each failure → shake + clear.
+  bool _checkingCode = false;
+  bool _otpVerified = false;
+  int _otpFailures = 0;
+
+  /// The email the current code was sent to (a code only works for it).
+  String? _otpEmail;
+  final _emailFocus = FocusNode();
+  final _emailKey = GlobalKey();
+
+  /// The "checking" wave shows for at least this long, so it never flashes.
+  static const _minCheck = Duration(milliseconds: 700);
+  Future<void> _holdUntil(DateTime started, Duration minimum) async {
+    final left = minimum - DateTime.now().difference(started);
+    if (left > Duration.zero) await Future.delayed(left);
+  }
   final otpLoginController = TextEditingController();
 
   late AnimationController _fadeController;
@@ -129,6 +154,7 @@ class _LoginScreenState extends State<LoginScreen>
       curve: Curves.easeOut,
     );
     _fadeController.forward();
+    usernameController.addListener(_emailEdited);
     // The yellow "Sign in as guest" sheet is now shown ONLY when the user
     // explicitly taps the Continue as guest button (see _guestTapped).
   }
@@ -174,11 +200,46 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    usernameController.removeListener(_emailEdited);
     usernameController.dispose();
     passwordController.dispose();
     otpLoginController.dispose();
     _fadeController.dispose();
+    _emailFocus.dispose();
     super.dispose();
+  }
+
+  /// Email changed after the code was sent → that code can't work any more,
+  /// so go back to "Get OTP" for the new email.
+  void _emailEdited() {
+    if (!_otpSent || _otpLoading || _otpEmail == null) return;
+    if (usernameController.text.trim() == _otpEmail) return;
+    setState(() {
+      _otpSent = false;
+      _otpEmail = null;
+      _checkingCode = false;
+      _otpVerified = false;
+      otpLoginController.clear();
+    });
+  }
+
+  /// "Wrong email? Change email" — back to the email, ready to edit.
+  void _changeOtpEmail() {
+    setState(() {
+      _otpSent = false;
+      _otpEmail = null;
+      _checkingCode = false;
+      _otpVerified = false;
+      otpLoginController.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final field = _emailKey.currentContext;
+      if (field != null) {
+        Scrollable.ensureVisible(field, alignment: 0.2, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
+      }
+      _emailFocus.requestFocus();
+    });
   }
 
   Future<void> _handleLogin() async {
@@ -340,23 +401,45 @@ class _LoginScreenState extends State<LoginScreen>
     }
 
     setState(() => _otpLoading = true);
+    final resending = _otpSent;
 
     try {
-      await Supabase.instance.client.auth
-          .signInWithOtp(email: email, shouldCreateUser: false)
-          .timeout(const Duration(seconds: 15));
+      // Same call as before — it now runs behind the full-screen "sending
+      // your code" animation, which switches to the code step (onSent)
+      // only once the email has really gone out.
+      await runOtpSending(
+        context,
+        email: email,
+        firstStep: resending ? 'Getting a fresh code' : 'Finding your account',
+        send: () => Supabase.instance.client.auth
+            .signInWithOtp(email: email, shouldCreateUser: false)
+            .timeout(const Duration(seconds: 15)),
+        onSent: () {
+          if (!mounted) return;
+          setState(() {
+            _otpSent = true;
+            _otpEmail = email;
+            _otpLoading = false;
+            _checkingCode = false;
+            _otpVerified = false;
+            otpLoginController.clear();
+          });
+        },
+      );
 
       if (!mounted) return;
       setState(() {
         _otpSent = true;
         _otpLoading = false;
       });
-      ErrorDisplay.showPremiumToast(
-        context,
-        message: 'OTP sent to $email.',
-        icon: Icons.mark_email_read_rounded,
-        accent: const Color(0xFF3DD68C),
-      );
+      if (resending) {
+        ErrorDisplay.showPremiumToast(
+          context,
+          message: 'OTP sent to $email.',
+          icon: Icons.mark_email_read_rounded,
+          accent: const Color(0xFF3DD68C),
+        );
+      }
     } on TimeoutException {
       if (!mounted) return;
       setState(() => _otpLoading = false);
@@ -368,10 +451,19 @@ class _LoginScreenState extends State<LoginScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _otpLoading = false);
+      // Supabase says this when no account has this email (OTP login never
+      // creates accounts) — most often a typo, so say so.
+      final text = e.toString().toLowerCase();
+      final noAccount = text.contains('signups not allowed') ||
+          text.contains('otp_disabled') ||
+          text.contains('user not found') ||
+          text.contains('user_not_found');
       ErrorDisplay.showPremiumError(
         context,
         error: e,
-        customMessage: 'Could not send the code. Please try again.',
+        customMessage: noAccount
+            ? 'No Reperi account with this email. Check it, or create an account.'
+            : 'Could not send the code. Please try again.',
       );
     }
   }
@@ -394,56 +486,88 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
 
-    setState(() => _otpLoading = true);
+    setState(() {
+      _otpLoading = true;
+      _checkingCode = true;
+    });
+    final checkStarted = DateTime.now();
 
     try {
       final response = await Supabase.instance.client.auth
           .verifyOTP(email: email, token: code, type: OtpType.email)
           .timeout(const Duration(seconds: 15));
 
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
 
       if (response.session == null) {
-        setState(() => _otpLoading = false);
-        ErrorDisplay.showPremiumError(
-          context,
-          error: 'invalid otp',
-          customMessage: 'That code is invalid or expired — request a new one.',
-        );
+        // Wrong / expired code: the boxes shake, the digits drop out and a
+        // red line says so (no toast).
+        setState(() {
+          _otpLoading = false;
+          _checkingCode = false;
+          _otpFailures++;
+        });
         return;
       }
+
+      // Right code → the car drives off, then the same sign-in as before.
+      setState(() => _otpVerified = true);
+      await Future.delayed(const Duration(milliseconds: 2200));
+      if (!mounted) return;
 
       // Same as _handleLogin's client branch.
       _clientSignedIn();
     } on TimeoutException {
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
-      setState(() => _otpLoading = false);
+      // Not a wrong code — the connection was slow: keep the toast, no shake.
+      setState(() {
+        _otpLoading = false;
+        _checkingCode = false;
+        _otpVerified = false;
+      });
       ErrorDisplay.showPremiumError(
         context,
         error: 'timeout',
         customMessage: 'That took too long — check your internet connection and try again.',
       );
     } catch (e) {
+      await _holdUntil(checkStarted, _minCheck);
       if (!mounted) return;
-      setState(() => _otpLoading = false);
-      ErrorDisplay.showPremiumError(
-        context,
-        error: e,
-        customMessage: 'That code is invalid or expired — request a new one.',
-      );
+      // Wrong / expired code: the boxes shake, the digits drop out and a
+      // red line says so (no toast).
+      setState(() {
+        _otpLoading = false;
+        _checkingCode = false;
+        _otpVerified = false;
+        _otpFailures++;
+      });
     }
   }
 
   /// "New to Reperi? Create an account". When this screen was opened from
   /// the sign-up screen (the app's first screen), just go back to it;
   /// otherwise (e.g. after logging out) open it.
-  void _openSignup() {
+  Future<void> _openSignup() async {
     final navigator = Navigator.of(context);
-    if (navigator.canPop()) {
+    // Only go "back" when the screen underneath really is sign-up. Before,
+    // this went back whenever it could — so a login opened from Home (as a
+    // guest) or from the "sign in to continue" sheet went back to Home as a
+    // guest instead of opening sign-up.
+    if (widget.fromSignup && navigator.canPop()) {
       navigator.pop();
-    } else {
-      navigator.push(MaterialPageRoute(builder: (_) => const SignupScreen()));
+      return;
     }
+    final created = await navigator.push<bool>(
+      MaterialPageRoute(
+        builder: (_) => SignupScreen(fromLogin: true, returnOnSuccess: widget.returnOnSuccess),
+      ),
+    );
+    // Signed up from the "sign in to continue" sheet → close this login
+    // too, so the customer lands back where they were and the booking
+    // carries on (same as logging in from there).
+    if (created == true && widget.returnOnSuccess && mounted) _closeSelf(true);
   }
 
   Future<void> _guestTapped() async {
@@ -457,23 +581,26 @@ class _LoginScreenState extends State<LoginScreen>
     return FadeTransition(
       opacity: _fadeAnimation,
       child: AuthPage(
-        topBar: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
-          child: SizedBox(
-            height: 48,
-            child: Row(
-              children: [
-                if (canPop)
-                  IconButton(
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.txt),
+        // The bar only holds the Back arrow — with nowhere to go back to it
+        // was an empty strip that cut the page off, so it's left out then.
+        topBar: canPop
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 12, 0),
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: Icon(Icons.arrow_back_rounded, color: AppColors.txt),
+                      ),
+                      const Spacer(),
+                    ],
                   ),
-                const Spacer(),
-              ],
-            ),
-          ),
-        ),
+                ),
+              )
+            : null,
         children: [
           const Center(child: AuthWordmark()),
           const SizedBox(height: 18),
@@ -528,6 +655,10 @@ class _LoginScreenState extends State<LoginScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AuthField(
+          key: _emailKey,
+          focusNode: _emailFocus,
+          // OTP login: keep the OTP/Password switch and "Get OTP" in view too.
+          revealBelow: isClient && _clientOtpMode && !_otpSent ? 200 : 96,
           label: isClient ? 'Email' : 'Garage username',
           controller: usernameController,
           hint: isClient ? 'you@example.com' : 'Your garage username',
@@ -545,46 +676,58 @@ class _LoginScreenState extends State<LoginScreen>
           const SizedBox(height: 14),
         ],
 
-        if (!isClient || !_clientOtpMode) ...[
-          AuthField(
-            label: 'Password',
-            controller: passwordController,
-            hint: 'Your password',
-            icon: Icons.lock_outline_rounded,
-            obscure: _obscurePassword,
-            onToggleObscure: () => setState(() => _obscurePassword = !_obscurePassword),
-            autofillHints: const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) {
-              if (!_isLoading) _handleLogin();
-            },
+        // Password ↔ OTP, and email ↔ code, glide into each other.
+        AuthSmoothSwap(
+          child: KeyedSubtree(
+            // Garage / customer password share one password field, so they
+            // don't swap; only password ↔ OTP and email ↔ code do.
+            key: ValueKey((!isClient || !_clientOtpMode) ? 'password' : 'otp-$_otpSent'),
+            child: (!isClient || !_clientOtpMode)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                    AuthField(
+                      label: 'Password',
+                      controller: passwordController,
+                      hint: 'Your password',
+                      icon: Icons.lock_outline_rounded,
+                      obscure: _obscurePassword,
+                      onToggleObscure: () => setState(() => _obscurePassword = !_obscurePassword),
+                      autofillHints: const [AutofillHints.password],
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        if (!_isLoading) _handleLogin();
+                      },
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          if (isClient) {
+                            _forgotPassword();
+                          } else {
+                            _forgotPasswordAdmin();
+                          }
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.txt,
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    AuthPrimaryButton(label: 'Log in', loading: _isLoading, onTap: _handleLogin),
+                    ],
+                  )
+                : _buildClientOtpLoginSection(),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
-                if (isClient) {
-                  _forgotPassword();
-                } else {
-                  _forgotPasswordAdmin();
-                }
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.txt,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: const Text(
-                'Forgot password?',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          AuthPrimaryButton(label: 'Log in', loading: _isLoading, onTap: _handleLogin),
-        ] else
-          _buildClientOtpLoginSection(),
+        ),
       ],
     );
   }
@@ -657,15 +800,16 @@ class _LoginScreenState extends State<LoginScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_otpSent) ...[
-          AuthField(
-            label: 'OTP from your email',
+          OtpCodeEntry(
             controller: otpLoginController,
-            hint: '6-digit OTP',
-            icon: Icons.mark_email_read_outlined,
-            keyboardType: TextInputType.number,
-            autofillHints: const [AutofillHints.oneTimeCode],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) {
+            email: _otpEmail ?? usernameController.text.trim(),
+            onChangeEmail: _otpLoading ? null : _changeOtpEmail,
+            scrollAnchor: _emailKey,
+            checking: _checkingCode,
+            verified: _otpVerified,
+            failures: _otpFailures,
+            // The 6th digit does what tapping "Verify OTP & log in" does.
+            onCompleted: () {
               if (!_otpLoading) _verifyClientLoginOtp();
             },
           ),

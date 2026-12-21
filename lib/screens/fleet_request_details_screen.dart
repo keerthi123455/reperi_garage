@@ -1010,7 +1010,7 @@ class _FleetRequestDetailsScreenState
         'bill_items': items,
         'total_amount': total,
         'payment_status': 'awaiting_payment',
-        'billed_at': DateTime.now().toIso8601String(),
+        'billed_at': DateTime.now().toUtc().toIso8601String(),
         'has_unread_update': true,
         'latest_update_type': 'CHARGED',
       }).eq('id', widget.fleetRequest['id']);
@@ -2038,7 +2038,7 @@ class _FleetRequestDetailsScreenState
         'report_reason': reason,
         'reporter': 'admin',
         'report_type': 'fleet',
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
 
       if (mounted) {

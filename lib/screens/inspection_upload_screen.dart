@@ -28,6 +28,13 @@ class _InspectionUploadScreenState extends State<InspectionUploadScreen> {
   bool loading = false;
   int uploadProgress = 0;
 
+  // Kept across a retry after a failed upload, so the retry adds the missing
+  // photos to the SAME inspection instead of creating a second one (two
+  // inspections of one type made the customer's report fail to load).
+  dynamic _inspectionId;
+  int _uploadedCount = 0;
+  int _photoOrderStart = 0;
+
   @override
   void dispose() {
     descController.dispose();
@@ -123,6 +130,8 @@ class _InspectionUploadScreenState extends State<InspectionUploadScreen> {
   void removeImage(int index) {
     setState(() {
       selectedImages.removeAt(index);
+      // The selection changed — start the photo upload from the top again.
+      _uploadedCount = 0;
       imageNames.removeAt(index);
     });
   }
@@ -142,27 +151,54 @@ class _InspectionUploadScreenState extends State<InspectionUploadScreen> {
       return;
     }
 
+    if (loading) return; // double tap
     setState(() => loading = true);
     uploadProgress = 0;
 
     try {
       final supabase = Supabase.instance.client;
 
-      // Create inspection record with type field
-      final inspectionData = await supabase
-          .from('car_inspections')
-          .insert({
-            'booking_id': widget.booking['id'],
-            'type': widget.type, // ← NEW: 'pickup' or 'delivery'
-            'description': descController.text.trim(),
-          })
-          .select()
-          .single();
+      // One inspection per booking + type: reuse the existing one (an earlier
+      // upload, or a retry after a failed upload) and add the photos to it.
+      if (_inspectionId == null) {
+        final existing = await supabase
+            .from('car_inspections')
+            .select('id')
+            .eq('booking_id', widget.booking['id'])
+            .eq('type', widget.type)
+            .limit(1);
+        if ((existing as List).isNotEmpty) {
+          _inspectionId = existing.first['id'];
+          await supabase
+              .from('car_inspections')
+              .update({'description': descController.text.trim()})
+              .eq('id', _inspectionId);
+          final photos = await supabase
+              .from('inspection_photos')
+              .select('id')
+              .eq('inspection_id', _inspectionId);
+          _photoOrderStart = (photos as List).length;
+        } else {
+          // Create inspection record with type field
+          final inspectionData = await supabase
+              .from('car_inspections')
+              .insert({
+                'booking_id': widget.booking['id'],
+                'type': widget.type, // 'pickup' or 'delivery'
+                'description': descController.text.trim(),
+              })
+              .select()
+              .single();
+          _inspectionId = inspectionData['id'];
+          _photoOrderStart = 0;
+        }
+        _uploadedCount = 0;
+      }
 
-      final inspectionId = inspectionData['id'];
+      final inspectionId = _inspectionId;
 
-      // Upload all images
-      for (int i = 0; i < selectedImages.length; i++) {
+      // Upload the photos not uploaded yet (a retry skips the ones that made it)
+      for (int i = _uploadedCount; i < selectedImages.length; i++) {
         final fileName =
             'inspection_${widget.type}_${widget.booking['id']}_${DateTime.now().millisecondsSinceEpoch}_$i';
 
@@ -178,8 +214,9 @@ class _InspectionUploadScreenState extends State<InspectionUploadScreen> {
         await supabase.from('inspection_photos').insert({
           'inspection_id': inspectionId,
           'photo_url': imageUrl,
-          'photo_order': i,
+          'photo_order': _photoOrderStart + i,
         });
+        _uploadedCount = i + 1;
 
         if (mounted) {
           setState(() {

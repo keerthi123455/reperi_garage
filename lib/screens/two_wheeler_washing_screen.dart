@@ -5,6 +5,7 @@ import '../theme/theme_controller.dart';
 import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../services/contact_settings.dart';
 
 /// Wash plans, live from the Supabase `services` table (screen
@@ -358,27 +359,14 @@ class _TwoWheelerWashingScreenState extends State<TwoWheelerWashingScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ...tier.features.map((item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(Icons.check_circle,
-                                  color: Color(0xFFD4A017), size: 16),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: TextStyle(
-                                    color: AppColors.txt.withOpacity(0.8),
-                                    fontSize: 12.5,
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )),
+                    IncludedList(
+                      lines: tier.features,
+                      accent: const Color(0xFFD4A017),
+                      duration: CatalogService.byKey(tier.key)?.duration,
+                      note: CatalogService.byKey(tier.key)?.note,
+                      fontSize: 12.5,
+                      textColor: AppColors.txt.withOpacity(0.8),
+                    ),
                   ],
                 ),
               ),

@@ -4,6 +4,7 @@ import 'payment_screen.dart';
 import '../services/catalog_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
+import '../widgets/included_lines.dart';
 import '../widgets/catalog_gate.dart';
 
 class BookServiceScreen extends StatefulWidget {
@@ -54,6 +55,7 @@ class _BookServiceScreenState
             'price': items[i].priceText,
             'time': items[i].duration,
             'features': items[i].features,
+            'note': items[i].note,
             'details': items[i].description,
             'icon': _icons[i % _icons.length],
           },
@@ -411,49 +413,14 @@ class _BookServiceScreenState
 
                                         const SizedBox(height: 12),
 
-                                        Column(
-                                          children: (service['features'] as List<String>)
-                                              .asMap()
-                                              .entries
-                                              .map((entry) {
-                                            return Padding(
-                                              padding: EdgeInsets.only(
-                                                bottom: entry.key <
-                                                        (service['features'] as List)
-                                                                .length -
-                                                            1
-                                                    ? 10
-                                                    : 0,
-                                              ),
-                                              child: Row(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Container(
-                                                    margin: const EdgeInsets.only(top: 5),
-                                                    width: 5,
-                                                    height: 5,
-                                                    decoration: const BoxDecoration(
-                                                      color: AppColors.accent,
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Expanded(
-                                                    child: Text(
-                                                      entry.value,
-                                                      style: TextStyle(
-                                                        color: AppColors.txt.withOpacity(0.7),
-                                                        fontSize: 14,
-                                                        height: 1.5,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          }).toList(),
-                                        ),
+                                        IncludedList(
+  lines: service['features'] as List<String>,
+  accent: AppColors.accent,
+  note: service['note'] as String?,
+  bullet: IncludedBullet.dot,
+  fontSize: 14,
+  textColor: AppColors.txt.withOpacity(0.7),
+),
 
                                         const SizedBox(height: 20),
 

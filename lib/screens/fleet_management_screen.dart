@@ -291,9 +291,7 @@ class _FleetManagementScreenState extends State<FleetManagementScreen> {
                           onPressed: () async {
                             final uri = ContactSettings.telUri();
                             try {
-                              if (await canLaunchUrl(uri)) {
-                                await launchUrl(uri);
-                              } else {
+                              if (!await launchUrl(uri)) {
                                 if (!mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(content: Text('Could not open dialer. Please try again.')),

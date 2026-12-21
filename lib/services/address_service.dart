@@ -78,24 +78,36 @@ class AddressService {
       final user = supabase.auth.currentUser;
       if (user == null) return false;
 
-      // If this is default, unset previous default
+      // Save the new address FIRST. Only once it's saved does it take over
+      // as the default — so a failed save never leaves the customer with no
+      // default address.
+      final inserted = await supabase
+          .from('user_addresses')
+          .insert({
+            'user_id': user.id,
+            'name': name,
+            'address': address,
+            'latitude': latitude,
+            'longitude': longitude,
+            'is_default': false,
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .select('id')
+          .single();
+
       if (isDefault) {
+        final newId = inserted['id'];
         await supabase
             .from('user_addresses')
             .update({'is_default': false})
             .eq('user_id', user.id)
             .eq('is_default', true);
+        await supabase
+            .from('user_addresses')
+            .update({'is_default': true})
+            .eq('id', newId)
+            .eq('user_id', user.id);
       }
-
-      await supabase.from('user_addresses').insert({
-        'user_id': user.id,
-        'name': name,
-        'address': address,
-        'latitude': latitude,
-        'longitude': longitude,
-        'is_default': isDefault,
-        'created_at': DateTime.now().toIso8601String(),
-      });
 
       return true;
     } catch (e) {

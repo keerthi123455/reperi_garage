@@ -15,6 +15,7 @@ class HomeContentItem {
     this.legacyAsset,
     this.subtitle,
     this.serviceKey,
+    this.tapTarget,
   });
 
   final String key;         // 'coverflow:service', 'tile:tyres', …
@@ -28,6 +29,10 @@ class HomeContentItem {
   final String? legacyAsset; // fallback asset path (bundled with the app)
   final String? subtitle;
   final String? serviceKey;
+
+  /// Which app screen this banner opens, chosen in the CRM (Home content →
+  /// "Opens"). null/empty = the banner's own default.
+  final String? tapTarget;
 
   /// What the home screen should actually render — the uploaded image if
   /// one exists, otherwise the bundled asset path. Returns null if neither
@@ -50,6 +55,7 @@ class HomeContentItem {
         legacyAsset: j['legacy_asset']?.toString(),
         subtitle: j['subtitle']?.toString(),
         serviceKey: j['service_key']?.toString(),
+        tapTarget: (j['tap_target'] ?? '').toString().trim().isEmpty ? null : j['tap_target'].toString().trim(),
       );
 }
 

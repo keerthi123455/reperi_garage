@@ -203,7 +203,8 @@ class _OfferBookingsSectionState extends State<OfferBookingsSection> {
           const SizedBox(height: 10),
           if (price != null)
             Text(
-              '₹$price',
+              // Stored as "₹599" by the server — don't add a second ₹.
+              price.trim().startsWith('₹') ? price.trim() : '₹$price',
               style: const TextStyle(color: _gold, fontSize: 20, fontWeight: FontWeight.bold),
             ),
           if (apartment.isNotEmpty) ...[

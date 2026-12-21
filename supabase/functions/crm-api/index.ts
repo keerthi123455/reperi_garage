@@ -1156,11 +1156,42 @@ function newOtpCode(): string {
 }
 
 async function contentList(client: SupabaseClient) {
+  // select("*") so the list still loads before home_content_tap_target.sql
+  // has been run (tap_target simply isn't there yet).
   const { data, error } = await client.from("home_content")
-    .select("id,key,section,position,name,subtitle,image_path,image_url,width,height,is_active,service_key,legacy_asset,updated_by,updated_at")
+    .select("*")
     .order("section", { ascending: true }).order("position", { ascending: true });
   if (error) throw error;
   return { items: data ?? [] };
+}
+
+// Which app screen a home banner opens (home_content.tap_target). The app
+// maps each id to a screen (lib/screens/home_screen.dart → _openTarget).
+const BANNER_TARGETS = new Set([
+  "servicing", "washing", "wheel", "paint_packages", "ac", "lighting", "other_services", "service_menu",
+  "tyres", "spares", "paint", "detailing", "denting", "car_spa", "claim", "bike_servicing", "bike_washing",
+  "pollution", "inspection", "monthly_wash", "roadside", "resolve", "battery", "fleet", "partner", "services", "none",
+]);
+
+async function contentTarget(client: SupabaseClient, body: Row, user: User) {
+  await requireOtp(client, body);
+  const id = body.id;
+  const raw = String(body.target ?? "").trim();
+  const target = raw === "" ? null : raw;
+  if (id === undefined || id === null || id === "") throw new HttpError(400, "bad_request", "Missing banner.");
+  if (target !== null && !BANNER_TARGETS.has(target)) throw new HttpError(400, "bad_request", "Unknown screen.");
+  const { error } = await client.from("home_content").update({
+    tap_target: target,
+    updated_by: user.email ?? "staff",
+    updated_at: new Date().toISOString(),
+  }).eq("id", id);
+  if (error) {
+    if (/tap_target/.test(error.message ?? "")) {
+      throw new HttpError(400, "setup_needed", "Run supabase/home_content_tap_target.sql in Supabase first.");
+    }
+    throw error;
+  }
+  return { ok: true };
 }
 
 /** Emails the 6-digit code to admin@trustkon.com. Uses the SMTP account
@@ -1327,15 +1358,109 @@ async function contentImageUpload(client: SupabaseClient, body: Row, user: User)
 // 6-digit admin OTP as the Home content CMS — no separate flow.
 
 async function servicesList(client: SupabaseClient) {
-  // Shape matches ServiceRow in _shared/booking.ts; only the fields the
-  // CRM needs to show.
+  // Everything the Packages editor shows (name, price, time, short line,
+  // description, badge, what's included, full checklist). select("*") so a
+  // column that isn't in the live table simply isn't sent.
   const { data, error } = await client.from("services")
-    .select("key,name,booking_name,screens,price,active,is_addon,bookable")
+    .select("*")
     .order("is_addon", { ascending: true })
     .order("screens", { ascending: true })
+    .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
   if (error) throw error;
-  return { services: data ?? [] };
+  const keep = ["key", "name", "booking_name", "screens", "category", "vehicle_type", "price", "price_label",
+    "active", "is_addon", "bookable", "popular", "badge", "tagline", "description", "duration", "features",
+    "details", "sort_order"];
+  const services = (data ?? []).map((r: Row) => {
+    const out: Row = {};
+    for (const k of keep) if (k in r) out[k] = r[k];
+    return out;
+  });
+  return { services };
+}
+
+// ── Packages editor: everything written on a package (21 Dec) ──
+// One save changes any of: name, price, time ("Takes"), short line
+// (tagline), longer description, badge, what's included (features), the
+// note under the package (details.note) and the full checklist
+// (details.checklist). Same admin@trustkon.com code as
+// prices. Only the fields sent are changed; other details keys are kept.
+const PKG_LIMITS = { note: 90, name: 60, tagline: 120, description: 400, duration: 30, badge: 24, line: 60, lines: 20,
+  groups: 12, groupTitle: 40, groupItems: 20 };
+
+function cleanText(v: unknown, max: number, label: string, required = false): string | null {
+  const t = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (!t) {
+    if (required) throw new HttpError(400, "bad_request", `${label} can't be empty.`);
+    return null;
+  }
+  if (t.length > max) throw new HttpError(400, "bad_request", `${label} is too long (max ${max} characters).`);
+  return t;
+}
+
+function cleanLines(v: unknown, label: string): string[] {
+  if (!Array.isArray(v)) throw new HttpError(400, "bad_request", `${label} must be a list.`);
+  const lines = v.map((x) => cleanText(x, PKG_LIMITS.line, `A line in ${label}`)).filter((x): x is string => !!x);
+  if (lines.length > PKG_LIMITS.lines) throw new HttpError(400, "bad_request", `${label}: at most ${PKG_LIMITS.lines} lines.`);
+  return lines;
+}
+
+async function servicesSave(client: SupabaseClient, body: Row, user: User) {
+  await requireOtp(client, body);
+  const key = String(body.key ?? "").trim();
+  if (!key) throw new HttpError(400, "bad_request", "Missing package.");
+  const ch = (body.changes ?? {}) as Row;
+
+  const { data: row, error: rErr } = await client.from("services").select("*").eq("key", key).maybeSingle();
+  if (rErr) throw rErr;
+  if (!row) throw new HttpError(404, "not_found", "Package not found.");
+
+  const update: Row = {};
+  const said: string[] = [];
+  if ("name" in ch) { update.name = cleanText(ch.name, PKG_LIMITS.name, "Name", true); said.push("name"); }
+  if ("price" in ch) {
+    const raw = ch.price;
+    const price = raw === null || raw === "" ? null : Math.round(Number(raw));
+    if (price !== null && (!Number.isFinite(price) || price < 0)) throw new HttpError(400, "bad_request", "Enter a valid price.");
+    update.price = price; said.push(`price ${row.price ?? "—"} → ${price ?? "—"}`);
+  }
+  if ("duration" in ch) { update.duration = cleanText(ch.duration, PKG_LIMITS.duration, "Time") ?? ""; said.push("time"); }
+  if ("tagline" in ch) { update.tagline = cleanText(ch.tagline, PKG_LIMITS.tagline, "Short line") ?? ""; said.push("short line"); }
+  if ("description" in ch && "description" in row) {
+    update.description = cleanText(ch.description, PKG_LIMITS.description, "Description"); said.push("description");
+  }
+  if ("badge" in ch && "badge" in row) { update.badge = cleanText(ch.badge, PKG_LIMITS.badge, "Badge"); said.push("badge"); }
+  if ("features" in ch) { update.features = cleanLines(ch.features, "What's included"); said.push("what's included"); }
+  // details is shared by the note and the checklist — start from what's saved.
+  let details: Row | null = null;
+  const detailsNow = (): Row => details ??= { ...((row.details && typeof row.details === "object") ? row.details as Row : {}) };
+  if ("note" in ch) {
+    const note = cleanText(ch.note, PKG_LIMITS.note, "Note");
+    if (note) detailsNow().note = note; else delete detailsNow().note;
+    said.push("note");
+  }
+  if ("checklist" in ch) {
+    if (!Array.isArray(ch.checklist)) throw new HttpError(400, "bad_request", "Full checklist must be a list.");
+    const groups = (ch.checklist as Row[]).map((g) => ({
+      title: cleanText(g?.title, PKG_LIMITS.groupTitle, "A checklist heading"),
+      items: cleanLines(g?.items ?? [], "a checklist section").slice(0, PKG_LIMITS.groupItems),
+    })).filter((g) => g.title && g.items.length);
+    if (groups.length > PKG_LIMITS.groups) throw new HttpError(400, "bad_request", `Full checklist: at most ${PKG_LIMITS.groups} sections.`);
+    if (groups.length) detailsNow().checklist = groups; else delete detailsNow().checklist; // empty → app's standard list
+    said.push("full checklist");
+  }
+  if (details) update.details = details;
+  if (!Object.keys(update).length) return { ok: true, changed: false };
+
+  const { error } = await client.from("services").update(update).eq("key", key);
+  if (error) throw error;
+  await logChange(client, {
+    booking_table: "services", booking_id: key, role: "rule",
+    from_id: null, to_id: null,
+    reason: `Package edited by ${user.email ?? "staff"}: ${said.join(", ")}`,
+    changed_by: user.email ?? null,
+  });
+  return { ok: true, changed: true };
 }
 
 /** Change a service's price. OTP required (reuses requireOtp from the Home
@@ -1686,10 +1811,14 @@ Deno.serve(async (req: Request) => {
         return json(await contentUpdate(client, body, user));
       case "content_image_upload":
         return json(await contentImageUpload(client, body, user));
+      case "content_target":
+        return json(await contentTarget(client, body, user));
       case "services_list":
         return json(await servicesList(client));
       case "services_price_update":
         return json(await servicesPriceUpdate(client, body, user));
+      case "services_save":
+        return json(await servicesSave(client, body, user));
       case "contact_get":
         return json(await contactGet(client));
       case "contact_update":

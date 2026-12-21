@@ -4,6 +4,7 @@ import '../services/catalog_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/catalog_gate.dart';
+import '../widgets/included_lines.dart';
 import '../widgets/requirements.dart';
 
 class PaintCareScreen extends StatefulWidget {
@@ -68,6 +69,7 @@ class _PaintCareScreenState extends State<PaintCareScreen> {
             'duration': items[i].duration,
             'details': items[i].description,
             'features': items[i].features,
+            'note': items[i].note,
             'icon': _icons[i % _icons.length],
           },
       ];
@@ -381,23 +383,15 @@ class _PaintCareScreenState extends State<PaintCareScreen> {
                       ],
                     ),
                     const SizedBox(height: 18),
-                    ...(p['features'] as List<String>).map((f) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Row(
-                          children: [
-                            Icon(Icons.check_circle, color: _gold, size: 18),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                f,
-                                style: TextStyle(color: _white, fontSize: 14),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                    IncludedList(
+                lines: p['features'] as List<String>,
+                accent: _gold,
+                fontSize: 14,
+                textColor: _white,
+                iconSize: 18,
+                duration: p['duration'] as String?,
+                note: p['note'] as String?,
+              ),
                     const SizedBox(height: 18),
                     Container(
                       width: double.infinity,

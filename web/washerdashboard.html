@@ -673,7 +673,8 @@
                     vehicleLine: '🏢 ' + apartment,
                     plate: '',
                     address: extra,
-                    price: '₹' + (b.package_price ?? '0'),
+                    // Stored as "₹199" by the server — don't add a second ₹.
+                    price: String(b.package_price ?? '0').trim().startsWith('₹') ? String(b.package_price).trim() : '₹' + (b.package_price ?? '0'),
                     cash: String(b.payment_status || '').toLowerCase() === 'cod',
                 });
             });
@@ -1188,8 +1189,19 @@
             if (!method) return;
             if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
             try {
-                const { error } = await sbClient.rpc('record_addon_collection', { p_booking_id: String(bookingId), p_method: method });
-                if (error) throw error;
+                let res = await sbClient.rpc('record_addon_collection_v2', {
+                    p_booking_id: String(bookingId), p_method: method, p_amount: Number(total),
+                });
+                // New SQL (addon_collect_exact.sql) not run yet → older function.
+                if (res.error && (res.error.code === 'PGRST202' || /record_addon_collection_v2/.test(res.error.message || ''))) {
+                    res = await sbClient.rpc('record_addon_collection', { p_booking_id: String(bookingId), p_method: method });
+                }
+                if (res.error) {
+                    const msg = res.error.message || String(res.error);
+                    const m = /AMOUNT_CHANGED: (.*?)(?:\. Refresh|$)/.exec(msg);
+                    if (m) throw new Error(m[1] + '. The customer changed their add-ons — check the new amount and collect again.');
+                    throw res.error;
+                }
             } catch (err) {
                 alert('Could not save the add-on payment: ' + (err.message || err));
             }

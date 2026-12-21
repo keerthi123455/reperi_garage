@@ -6,6 +6,7 @@ import '../services/geocoding_bridge.dart';
 import '../widgets/web_location_permission.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'payment_screen.dart';
+import '../widgets/service_location_sheet.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../services/catalog_service.dart';
@@ -169,47 +170,14 @@ class _RoadsideAssistanceScreenState
     try {
       await CatalogService.ensureLoaded();
     } catch (_) {}
-    if (!_isLocationDetected) {
-      await _getLocation();
-    }
-
     if (!mounted) return;
 
-    if (!_isLocationDetected) {
-      // Website: our own prompt/unblock steps were already shown.
-      if (kIsWeb && _webLocationDialogShown) return;
-      showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-          backgroundColor: AppColors.surfaceRaised,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            'Sorry! Cannot detect your location',
-            style: TextStyle(color: AppColors.txt, fontWeight: FontWeight.w800),
-          ),
-          content: Text(
-            'Please enable location access and try again.',
-            style: TextStyle(color: AppColors.txt.withOpacity(0.7)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK', style: TextStyle(color: Color(0xFFD4A017))),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    // Location is detected — show the base-pay notice before proceeding.
-    showDialog(
+    // 1) Base-fare notice.
+    final goOn = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: AppColors.surfaceRaised,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
           'Base Fare',
           style: TextStyle(color: AppColors.txt, fontWeight: FontWeight.w900),
@@ -220,43 +188,51 @@ class _RoadsideAssistanceScreenState
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: Text('CANCEL', style: TextStyle(color: AppColors.mut)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD4A017),
-            ),
-            onPressed: () {
-              Navigator.pop(context); // close this dialog
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PaymentScreen(
-                    title: 'Roadside Assistance - $issueTitle',
-                    duration: CatalogService.byKey('roadside_assistance')?.duration ?? 'On-demand',
-                    vehicleId: '',
-                    // Ask for the vehicle so the booking is saved against it
-                    // (shows in that vehicle's Past tab and invoices).
-                    vehicleRequired: true,
-                    // The server routes this to the emergency technician
-                    // (services.admin_pool = garage_emergency), always adds
-                    // the doorstep fee (pickup_mode = locked) and assigns no
-                    // separate delivery partner — the technician fixes it
-                    // on the spot.
-                    serviceKeys: const ['roadside_assistance'],
-                    bookingOptions: {'label': issueTitle},
-                  ),
-                ),
-              );
-            },
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD4A017)),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: Text('CONTINUE',
                 style: TextStyle(color: AppColors.onAccentDark, fontWeight: FontWeight.w800)),
           ),
         ],
       ),
     );
+    if (goOn != true || !mounted) return;
+
+    // 2) Where is the vehicle right now? (current location or a saved place)
+    //    The technician is sent HERE — not to the saved home address.
+    final location = await showServiceLocationSheet(
+      context,
+      confirmLabel: 'Get help here',
+    );
+    if (location == null || !mounted) return;
+
+    // 3) Checkout.
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PaymentScreen(
+          title: 'Roadside Assistance - $issueTitle',
+          duration: CatalogService.byKey('roadside_assistance')?.duration ?? 'On-demand',
+          vehicleId: '',
+          // Ask for the vehicle so the booking is saved against it
+          // (shows in that vehicle's Past tab and invoices).
+          vehicleRequired: true,
+          // The server routes this to the emergency technician
+          // (services.admin_pool = garage_emergency), always adds the
+          // doorstep fee (pickup_mode = locked) and assigns no separate
+          // delivery partner — the technician fixes it on the spot.
+          serviceKeys: const ['roadside_assistance'],
+          bookingOptions: {'label': issueTitle},
+          serviceLocation: location,
+        ),
+      ),
+    );
   }
+
 
   // ════════════════════════════════════════════════════════════════════
   //  UI
@@ -621,6 +597,8 @@ class _RoadsideAssistanceScreenState
 
   Widget _fareNote() {
     final price = CatalogService.byKey('roadside_assistance')?.priceText ?? '';
+    // The CRM's note for roadside replaces the standard sentence.
+    final note = CatalogService.byKey('roadside_assistance')?.note ?? '';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -635,9 +613,11 @@ class _RoadsideAssistanceScreenState
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              price.isEmpty
-                  ? 'You pay a base fare to book. Extra charges depend on distance and the work needed — our technician tells you before starting.'
-                  : 'Base fare $price to book. Extra charges depend on distance and the work needed — our technician tells you before starting.',
+              note.isNotEmpty
+                  ? (price.isEmpty ? note : 'Base fare $price to book. $note')
+                  : price.isEmpty
+                      ? 'You pay a base fare to book. Extra charges depend on distance and the work needed — our technician tells you before starting.'
+                      : 'Base fare $price to book. Extra charges depend on distance and the work needed — our technician tells you before starting.',
               style: TextStyle(color: AppColors.txt, fontSize: 13, height: 1.4),
             ),
           ),

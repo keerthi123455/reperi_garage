@@ -153,7 +153,7 @@ class _ClaimDetailsScreenState
     setState(() => markingDone = true);
 
     try {
-      final nowIso = DateTime.now().toIso8601String();
+      final nowIso = DateTime.now().toUtc().toIso8601String();
 
       await _supabase.from('claim_table').update({
         'claim_status': 'Ready for Pickup',
@@ -557,9 +557,7 @@ class _ClaimDetailsScreenState
               ),
               const SizedBox(height: 8),
               Text(
-                (DateTime.tryParse('${update['created_at'] ?? ''}')
-                    ?.toString()
-                    .split('.')[0] ?? ''),
+                _istTime(update['created_at']),
                 style: TextStyle(
                   color: G.mut.withOpacity(0.5),
                   fontSize: 10,
@@ -622,4 +620,13 @@ class _ClaimDetailsScreenState
       ),
     );
   }
+}
+
+/// "21 Dec 2026, 3:05 PM" in the phone's time (IST) — the database sends UTC.
+String _istTime(dynamic iso) {
+  final d = DateTime.tryParse('${iso ?? ''}')?.toLocal();
+  if (d == null) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  return '${d.day} ${months[d.month - 1]} ${d.year}, $h:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'PM' : 'AM'}';
 }

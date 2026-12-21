@@ -103,6 +103,11 @@ class CatalogItem {
 
   bool detailBool(String field) => details[field] == true;
 
+  /// Short note under the package (e.g. "Consumables charged extra"), set in
+  /// the CRM (Packages & prices → Note under the package) and stored in
+  /// details.note. Empty = no note. Shown on the package card and at checkout.
+  String get note => detail('note').replaceAll(RegExp(r'\s+'), ' ').trim();
+
   List<Map<String, dynamic>> detailMaps(String field) {
     final v = details[field];
     if (v is! List) return const [];

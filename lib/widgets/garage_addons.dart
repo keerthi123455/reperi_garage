@@ -73,24 +73,54 @@ class _GarageAddonsSectionState extends State<GarageAddonsSection> {
     if (method == null || !mounted) return;
     setState(() => _collecting = true);
     try {
-      await Supabase.instance.client.rpc('record_addon_collection', params: {
-        'p_booking_id': widget.booking['id'].toString(),
-        'p_method': method,
-        'p_admin_id': adminId,
-      });
+      await _recordCollection(method, total, adminId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(method == 'upi' ? 'UPI received for add-ons — added to the bill' : 'Cash received for add-ons — added to the bill')),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save the add-on payment. Please try again.')),
-      );
+      final text = e.toString();
+      final changed = RegExp(r'AMOUNT_CHANGED: ([^"\n]*?)(?:\.\s*Refresh| Refresh|$)').firstMatch(text);
+      final String message;
+      if (changed != null) {
+        message = '${changed.group(1)}. The customer changed their add-ons — check the new amount and collect again.';
+      } else if (text.contains('Nothing left to collect')) {
+        message = 'These add-ons are already paid — nothing left to collect.';
+      } else {
+        message = 'Could not save the add-on payment. Please try again.';
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       debugPrint('record_addon_collection failed: $e');
     }
     if (mounted) setState(() => _collecting = false);
     await _load();
+  }
+
+  /// Marks the pay-at-delivery add-ons Paid — only if they still add up to
+  /// the [shown] amount (record_addon_collection_v2, addon_collect_exact.sql),
+  /// so an add-on approved after the amount was shown isn't marked Paid
+  /// without being collected. Falls back to the older function if the new
+  /// SQL hasn't been run yet.
+  Future<void> _recordCollection(String method, int shown, String adminId) async {
+    final client = Supabase.instance.client;
+    final bookingId = widget.booking['id'].toString();
+    try {
+      await client.rpc('record_addon_collection_v2', params: {
+        'p_booking_id': bookingId,
+        'p_method': method,
+        'p_amount': shown,
+        'p_admin_id': adminId,
+      });
+    } on PostgrestException catch (e) {
+      final missing = e.code == 'PGRST202' || e.message.contains('record_addon_collection_v2');
+      if (!missing || e.message.contains('AMOUNT_CHANGED')) rethrow;
+      await client.rpc('record_addon_collection', params: {
+        'p_booking_id': bookingId,
+        'p_method': method,
+        'p_admin_id': adminId,
+      });
+    }
   }
 
   bool get _isRoadside =>
