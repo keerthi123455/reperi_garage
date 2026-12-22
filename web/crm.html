@@ -384,6 +384,133 @@ th.num { text-align: right; }
 .nt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .nt-chip { background: var(--brand-soft); color: var(--brand-ink); border-radius: 99px; padding: 4px 10px; font-weight: 700; font-size: 12px; cursor: pointer; }
 .nt-warn { background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 10px 12px; font-weight: 700; font-size: 13px; margin-top: 12px; }
+
+/* ═════════ Phone layout (≤760px) — desktop is untouched ═════════ */
+.mtitle, .mnav, .msheet, .msheet-scrim { display: none; }
+td > .cv { display: contents; }
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior-y: contain; }
+  /* top app bar: logo + current page (tap = full menu) */
+  .side { position: sticky; top: 0; z-index: 15; height: auto; flex-direction: row; align-items: center; gap: 10px;
+          padding: calc(8px + env(safe-area-inset-top)) 12px 8px; overflow: visible; border-right: none; border-bottom: 1px solid var(--line);
+          background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .side .logo { padding: 0; flex: none; }
+  .side .logo span, .side .nav, .side-foot { display: none; }
+  .side .logo-mark { width: 36px; height: 36px; }
+  .mtitle { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 12px;
+            border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 800 16px/1 Manrope, system-ui, sans-serif; cursor: pointer; }
+  .mtitle .t { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mtitle .chev { color: var(--muted); font-size: 14px; }
+  .mtitle .mred { flex: none; font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 99px; background: var(--red-soft); color: var(--red); }
+  /* filters row */
+  .topbar { position: static; padding: 10px 12px; gap: 8px; backdrop-filter: none; background: var(--bg); }
+  #pageTitle { display: none; }
+  #rangeSeg { order: 1; flex: 1 1 100%; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #rangeSeg::-webkit-scrollbar { display: none; }
+  #rangeSeg button { flex: none; padding: 9px 12px; font-size: 13.5px; }
+  .custom-range { order: 2; flex: 1 1 100%; display: flex; gap: 6px; align-items: center; }
+  .custom-range input { flex: 1; min-width: 0; }
+  .topbar .toggle { order: 3; }
+  #refreshBtn { order: 4; margin-left: auto; }
+  .stamp { order: 5; flex: 1 1 100%; }
+  .content { padding: 12px 12px calc(96px + env(safe-area-inset-bottom)); }
+  .section-title h3 { font-size: 15px; }
+  /* comfortable taps; 16px text stops iPhone zooming into fields */
+  input, select, textarea, .input { font-size: 16px !important; }
+  .btn { min-height: 40px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .two, .three, .kv { grid-template-columns: minmax(0, 1fr) !important; }
+  .content { overflow-wrap: break-word; }
+  .content .card, .content .card * { min-width: 0; }
+  /* Home content rows: picture + name/opens on top, status + buttons below */
+  div[style*="grid-template-columns:80px 1fr 110px 100px"] { grid-template-columns: auto minmax(0, 1fr) !important; row-gap: 10px !important; padding: 12px !important; }
+  div[style*="grid-template-columns:80px 1fr 110px 100px"] > :first-child { width: 64px !important; height: 46px !important; }
+  div[style*="grid-template-columns:80px 1fr 110px 100px"] > :nth-child(3) { justify-self: start; white-space: nowrap; }
+  div[style*="grid-template-columns:80px 1fr 110px 100px"] > :nth-child(4) { gap: 8px !important; }
+  div[style*="grid-template-columns:80px 1fr 110px 100px"] select { max-width: 100%; }
+  /* Live ops lanes: swipe sideways, one lane at a time */
+  .board { grid-auto-columns: 86%; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+  .lane { scroll-snap-align: start; }
+  /* bottom tab bar */
+  .mnav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 18;
+          padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
+          background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .mnav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px;
+                 border: 0; background: none; color: var(--muted); font: 700 11px/1.1 Manrope, system-ui, sans-serif; cursor: pointer; padding: 0 2px; }
+  .mnav .ic { width: 46px; height: 28px; border-radius: 14px; display: grid; place-items: center; transition: background .2s; }
+  .mnav .ic svg { width: 21px; height: 21px; }
+  .mnav .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mnav button.on { color: var(--text); }
+  .mnav button.on .ic { background: var(--brand-soft); color: var(--brand-ink); }
+  .mnav .cnt { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
+               background: var(--text); color: var(--surface); font-size: 10.5px; font-weight: 800; display: grid; place-items: center; }
+  .mnav .cnt.mred { background: var(--red); color: #fff; }
+  /* full menu (bottom sheet) */
+  .msheet-scrim { display: block; position: fixed; inset: 0; z-index: 39; background: rgba(8,12,20,.42); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .msheet-scrim.on { opacity: 1; pointer-events: auto; }
+  .msheet { display: flex; flex-direction: column; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 88vh; max-height: 88dvh;
+            background: var(--surface); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.18);
+            transform: translateY(105%); transition: transform .34s cubic-bezier(.2,.8,.2,1); padding-bottom: env(safe-area-inset-bottom); }
+  .msheet.on { transform: none; }
+  .msheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 10px auto 2px; flex: none; }
+  .msheet .mh { display: flex; align-items: center; padding: 6px 16px 8px; flex: none; }
+  .msheet .mh b { font: 800 18px Manrope, system-ui, sans-serif; flex: 1; }
+  .msheet .mx { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; cursor: pointer; }
+  .msheet .mb { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 8px; overscroll-behavior: contain; }
+  .msheet .mg { font-size: 11px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); margin: 14px 6px 6px; }
+  .msheet .mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px;
+                background: none; color: var(--text); font: 700 15px Manrope, system-ui, sans-serif; text-align: left; cursor: pointer; }
+  .msheet .mi.on { background: var(--brand-soft); color: var(--brand-ink); }
+  .msheet .mi .l { flex: 1; min-width: 0; }
+  .msheet .mi .c { font-size: 11.5px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+  .msheet .mi .c.mred { background: var(--red-soft); color: var(--red); }
+  .msheet .mf { flex: none; border-top: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+  .msheet .mf .w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msheet .mf .w b { color: var(--text); }
+  /* detail drawer: full screen, sticky header, big close */
+  .drawer { width: 100vw; padding-top: env(safe-area-inset-top); }
+  .drawer header { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 12px 14px; }
+  .drawer header .x { min-height: 40px; }
+  .drawer .body { padding: 14px 14px calc(40px + env(safe-area-inset-bottom)); }
+  /* pop-ups (edit, OTP, confirm) slide up as bottom sheets */
+  body > div[style*="position:fixed"][style*="z-index:9999"] { align-items: flex-end !important; padding: 0 !important; }
+  body > div[style*="position:fixed"][style*="z-index:9999"] > div { width: 100% !important; max-width: 100% !important; box-sizing: border-box;
+      border-radius: 20px 20px 0 0 !important; max-height: 92vh; max-height: 92dvh; overflow-y: auto;
+      padding-bottom: calc(18px + env(safe-area-inset-bottom)) !important; animation: msUp .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes msUp { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+  .crm-toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* package editor footer: status on its own line, then two equal buttons */
+  .pk-foot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-radius: 0; }
+  .pk-foot #pkState { flex: 1 1 100%; text-align: center; font-size: 12.5px; }
+  .pk-foot > span[style*="flex:1"] { display: none; }
+  .pk-foot .btn { flex: 1 1 0; min-width: 0; min-height: 46px; justify-content: center; white-space: normal; line-height: 1.15; text-align: center; }
+  /* never scroll sideways; the closed drawer waiting off-screen doesn't count */
+  html, body { overflow-x: hidden; overflow-x: clip; }
+  .drawer { transition: transform .25s cubic-bezier(.2,.8,.2,1), visibility 0s linear .25s; }
+  .drawer:not(.on) { visibility: hidden; }
+  .drawer.on { transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+}
+/* lists → cards on phones (each row becomes a card; tap opens it as before) */
+@media (max-width: 640px) {
+  .tcards { background: none; border: 0; box-shadow: none; overflow: visible; border-radius: 0; }
+  .tcards > .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  .tcards table, .tcards tbody, .tcards tfoot { display: block; width: 100%; }
+  .tcards thead { display: none; }
+  .tcards tr { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 12px; margin: 0 0 10px; box-shadow: var(--shadow); }
+  .tcards tr[data-job], .tcards tr[onclick], .tcards tr.click { cursor: pointer; }
+  .tcards tr:active { transform: scale(.995); }
+  .tcards td { display: grid; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); text-align: left; white-space: normal; }
+  .tcards td:last-child { border-bottom: 0; }
+  .tcards td::before { content: attr(data-label); font-size: 11.5px; font-weight: 800; letter-spacing: .3px; color: var(--muted); padding-top: 2px; }
+  .tcards td > .cv { display: block; min-width: 0; overflow-wrap: anywhere; }
+  .tcards td.num > .cv { text-align: right; }
+  .tcards td:first-child { display: block; padding: 10px 0 8px; }
+  .tcards td:first-child::before { display: none; }
+  .tcards td:first-child > .cv { font-size: 14px; }
+  .tcards td[data-label=""]::before { display: none; }
+  .tcards td[data-label=""] { display: block; }
+}
 </style>
 </head>
 <body>
@@ -416,6 +543,7 @@ th.num { text-align: right; }
 <div id="app" class="hidden">
   <aside class="side">
     <div class="logo"><img class="logo-mark" src="assets/assets/images/app_icon.png" onerror="this.onerror=null;this.src='icons/Icon-192.png'" alt="REPERI"><span>CONTROL ROOM</span></div>
+    <button class="mtitle" id="mTitle" type="button" aria-haspopup="dialog" aria-controls="mMenu"><span class="t" id="mTitleText">Overview</span><span class="mred hidden" id="mTitleAlert"></span><span class="chev">▾</span></button>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
       <div>Signed in as</div>
@@ -447,7 +575,15 @@ th.num { text-align: right; }
     </div>
     <div class="content" id="content"></div>
   </main>
+  <nav class="mnav" id="mNav" aria-label="Main"></nav>
 </div>
+<div class="msheet-scrim" id="mMenuScrim"></div>
+<aside class="msheet" id="mMenu" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true">
+  <div class="grab"></div>
+  <div class="mh"><b>Menu</b><button class="mx" id="mMenuClose" type="button" aria-label="Close">✕</button></div>
+  <div class="mb" id="mMenuBody"></div>
+  <div class="mf"><span class="w">Signed in as <b id="mWho"></b></span><button class="btn" id="mTheme" type="button">Theme</button><button class="btn" id="mSignOut" type="button">Sign out</button></div>
+</aside>
 
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-hidden="true">
@@ -639,6 +775,7 @@ async function enterApp() {
   $('login').classList.add('hidden');
   $('app').classList.remove('hidden');
   buildChrome();
+  if (!window.__phoneChrome) { window.__phoneChrome = true; wirePhoneChrome(); }
   await load();
   startAutoRefresh();
 }
@@ -943,6 +1080,92 @@ function renderNav() {
     return `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}"><span>${label}</span>${badge}</button>`;
   }).join('');
   $('nav').querySelectorAll('button').forEach((b) => b.onclick = () => go(b.dataset.tab));
+  renderPhoneNav(counts);
+}
+
+// ── Phone layout: top title (tap = menu), bottom bar, grouped menu ──
+const PHONE_BAR = [
+  ['overview', 'Overview', '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-5H4zm10-11h6V4h-6z"/>'],
+  ['live', 'Live ops', '<path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 3"/>'],
+  ['bookings', 'Bookings', '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/>'],
+  ['customers', 'Customers', '<path d="M16 19a4 4 0 0 0-8 0M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>'],
+];
+const PHONE_GROUPS = [
+  ['Today', ['overview', 'live', 'bookings', 'deliveries', 'washes']],
+  ['Requests', ['resolve', 'addons', 'inspections', 'claims', 'fleet', 'cancellations']],
+  ['People & money', ['customers', 'partners', 'payments']],
+  ['Yellow Board', ['quotations', 'ywashes', 'ybcod']],
+  ['App & settings', ['homecms', 'prices', 'notify', 'rules', 'payqr', 'contacts', 'appupdate']],
+];
+const ALERT_TABS = new Set(['overview', 'resolve', 'inspections']);
+function renderPhoneNav(counts) {
+  const labels = Object.fromEntries(TABS);
+  const cnt = (k, cls) => counts[k] ? `<span class="${cls}${ALERT_TABS.has(k) ? ' mred' : ''}">${counts[k]}</span>` : '';
+  if ($('mTitleText')) $('mTitleText').textContent = labels[state.tab] || 'Menu';
+  // red count of everything needing attention that isn't on this page
+  const urgent = ['overview', 'resolve', 'inspections'].filter((k) => k !== state.tab).reduce((n, k) => n + (counts[k] || 0), 0);
+  if ($('mTitleAlert')) { $('mTitleAlert').textContent = urgent; $('mTitleAlert').classList.toggle('hidden', !urgent); }
+  const inBar = PHONE_BAR.some(([k]) => k === state.tab);
+  if ($('mNav')) {
+    $('mNav').innerHTML = PHONE_BAR.map(([k, label, icon]) =>
+      `<button type="button" data-mtab="${k}" class="${state.tab === k ? 'on' : ''}" aria-label="${esc(label)}"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span><span class="lb">${esc(label)}</span>${cnt(k, 'cnt')}</button>`
+    ).join('') + `<button type="button" data-mtab="__more" class="${inBar ? '' : 'on'}" aria-label="More"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span class="lb">${inBar ? 'More' : esc(labels[state.tab] || 'More')}</span></button>`;
+    $('mNav').querySelectorAll('button').forEach((b) => b.onclick = () => (b.dataset.mtab === '__more' ? openPhoneMenu() : go(b.dataset.mtab)));
+  }
+  if ($('mMenuBody')) {
+    $('mMenuBody').innerHTML = PHONE_GROUPS.map(([g, keys]) => `<div class="mg">${esc(g)}</div>` + keys.filter((k) => labels[k]).map((k) =>
+      `<button type="button" class="mi ${state.tab === k ? 'on' : ''}" data-mtab="${k}"><span class="l">${esc(labels[k])}</span>${cnt(k, 'c')}</button>`).join('')).join('');
+    $('mMenuBody').querySelectorAll('[data-mtab]').forEach((b) => b.onclick = () => { closePhoneMenu(); go(b.dataset.mtab); });
+  }
+}
+function openPhoneMenu() {
+  if ($('mWho') && $('who')) $('mWho').textContent = $('who').textContent;
+  $('mMenu').classList.add('on'); $('mMenuScrim').classList.add('on'); $('mMenu').setAttribute('aria-hidden', 'false');
+  const cur = $('mMenuBody').querySelector('.mi.on'); if (cur) cur.scrollIntoView({ block: 'center' });
+}
+function closePhoneMenu() {
+  $('mMenu').classList.remove('on'); $('mMenuScrim').classList.remove('on'); $('mMenu').setAttribute('aria-hidden', 'true');
+}
+// Phone cards: label every cell with its column name, and wrap the cell's
+// contents so the card can lay them out (no visual change on desktop).
+function labelTables(root) {
+  root.querySelectorAll('.table-wrap > table, table.table').forEach((t) => {
+    if (t.parentElement) t.parentElement.classList.add('tcards');
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => {
+      let i = 0;
+      [...tr.children].forEach((td) => {
+        if (td.tagName !== 'TD') return;
+        if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i] || '');
+        if (!td.firstElementChild || !td.firstElementChild.classList.contains('cv') || td.childNodes.length !== 1) {
+          const wrap = document.createElement('span'); wrap.className = 'cv';
+          while (td.firstChild) wrap.appendChild(td.firstChild);
+          td.appendChild(wrap);
+        }
+        i += Number(td.getAttribute('colspan') || 1);
+      });
+    });
+  });
+}
+function watchTables() {
+  let queued = false;
+  const run = () => { queued = false; labelTables(document); };
+  const mo = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(run); } });
+  ['content', 'dBody'].forEach((id) => { if ($(id)) mo.observe($(id), { childList: true, subtree: true }); });
+  run();
+}
+function wirePhoneChrome() {
+  $('mTitle').onclick = openPhoneMenu;
+  $('mMenuClose').onclick = closePhoneMenu;
+  $('mMenuScrim').onclick = closePhoneMenu;
+  $('mTheme').onclick = () => $('themeBtn').click();
+  $('mSignOut').onclick = () => { closePhoneMenu(); $('signOutBtn').click(); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('mMenu').classList.contains('on')) closePhoneMenu(); });
+  // swipe the menu down to close
+  let y0 = null;
+  $('mMenu').addEventListener('touchstart', (e) => { y0 = $('mMenuBody').scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  $('mMenu').addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 70) closePhoneMenu(); y0 = null; }, { passive: true });
+  watchTables();
 }
 function go(tab, filters) {
   state.tab = tab; store.set('tab', tab);
