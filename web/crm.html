@@ -3049,7 +3049,7 @@ function prices() {
   afterRender.push(() => { if (!priceState.list && !priceState.err) loadPrices(); else bindPrices(); });
   return `<div style="max-width:1100px;display:grid;gap:16px">
     <div class="card pad"><h3 style="margin:0 0 4px">Packages &amp; prices</h3>
-      <div class="secondary">Everything written on every package in the app — name, price, how long it takes, the short line, what's included and the full checklist. Tap a package to edit it and see exactly how it looks in the app. Saving asks for the 6-digit code sent to <b>admin@trustkon.com</b>. The app shows changes within about 5 minutes.</div></div>
+      <div class="secondary">Everything written on every package in the app — name, price, how long it takes, the line under the name, the note, what's included and the full checklist. Tap a package to edit it and see exactly how it looks in the app. Saving asks for the 6-digit code sent to <b>admin@trustkon.com</b>. The app shows changes within about 5 minutes.</div></div>
     <div style="padding:0 2px"><input class="input" id="priceSearch" placeholder="Search by name or key…" value="${esc(priceState.q)}" style="height:40px"></div>
     <div id="priceBody">${priceBodyHtml()}</div>
   </div>`;
@@ -3159,6 +3159,9 @@ function pkgOpenEditor(key) {
     key, row, accent,
     name: row.name || '', price: row.price == null ? '' : String(row.price), duration: row.duration || '',
     tagline: row.tagline || '', description: row.description ?? null, badge: row.badge ?? null,
+    // The app shows the description under the name (2-wheeler washing shows
+    // the short line) — so one field edits both.
+    line: String(row.description || row.tagline || ''),
     features: pkgLines(row.features), checklist: pkgChecklist(row),
     note: row.details && row.details.note ? String(row.details.note) : '',
   };
@@ -3192,8 +3195,7 @@ function pkgOpenEditor(key) {
 }
 function pkgSnapshot() {
   const d = pkgDraft;
-  return { name: d.name.trim(), price: d.price.trim(), duration: d.duration.trim(), tagline: d.tagline.trim(),
-    description: d.description == null ? null : d.description.trim(), badge: d.badge == null ? null : d.badge.trim(),
+  return { name: d.name.trim(), price: d.price.trim(), duration: d.duration.trim(), line: d.line.replace(/\s+/g, ' ').trim(),
     note: d.note.replace(/\s+/g, ' ').trim(),
     features: d.features.map((x) => x.trim()).filter(Boolean),
     checklist: d.checklist.map((g) => ({ title: g.title.trim(), items: g.items.map((x) => x.trim()).filter(Boolean) })).filter((g) => g.title && g.items.length) };
@@ -3214,10 +3216,9 @@ function pkgRenderForm() {
     </div>`;
   document.getElementById('pkForm').innerHTML = `
     <div class="pk-2">${pkgField('pkName', 'Name', d.name, { max: 60 })}${pkgField('pkPrice', 'Price (₹)', d.price, { num: true, max: 7, ph: 'Blank = quote after inspection' })}</div>
-    <div class="pk-2">${pkgField('pkDur', 'Takes', d.duration, { max: 30, ph: 'e.g. 4–5 hours' })}${d.badge !== null ? pkgField('pkBadge', 'Badge (optional)', d.badge, { max: 24, ph: 'e.g. Best value' }) : '<div></div>'}</div>
-    ${pkgField('pkTag', 'Short line under the name', d.tagline, { max: 120, wide: true })}
+    ${pkgField('pkDur', 'Takes', d.duration, { max: 30, wide: true, ph: 'e.g. 4–5 hours' })}
+    ${pkgField('pkLine', 'Line under the name', d.line, { max: 120, wide: true, ph: 'e.g. Complete AC care with gas top-up', hint: 'The grey line under the package name in the app.' })}
     ${pkgField('pkNote', 'Note under the package (optional)', d.note, { max: 90, wide: true, ph: 'e.g. Consumables charged extra', hint: 'Shows under the package card and at checkout. Leave empty for none.' })}
-    ${d.description !== null ? pkgField('pkDesc', 'Longer description (shown on some screens)', d.description, { max: 400, area: true, wide: true }) : ''}
     <div class="pk-sec"><span>What's included</span><span class="secondary">Top ${PKG_CARD_LINES} show on the card · the rest under "+ more"</span></div>
     <div id="pkLines">${d.features.map((t, i) => lineRow(t, i, null)).join('')}</div>
     <div class="pk-add"><input class="input" id="pkNew" maxlength="60" placeholder="Add a line — e.g. 41-point inspection"><button class="btn" id="pkAdd">＋ Add</button></div>
@@ -3230,7 +3231,7 @@ function pkgRenderForm() {
       <button class="btn" id="pkAddGroup" style="margin-top:8px">＋ Add section</button>
     </details>`;
   const bind = (id, k) => { const el = document.getElementById(id); if (el) el.oninput = () => { d[k] = el.value; pkgRenderPreview(false); }; };
-  bind('pkName', 'name'); bind('pkPrice', 'price'); bind('pkDur', 'duration'); bind('pkTag', 'tagline'); bind('pkDesc', 'description'); bind('pkBadge', 'badge'); bind('pkNote', 'note');
+  bind('pkName', 'name'); bind('pkPrice', 'price'); bind('pkDur', 'duration'); bind('pkLine', 'line'); bind('pkNote', 'note');
   const list = (g) => g == null ? d.features : d.checklist[g].items;
   document.querySelectorAll('#pkForm .pk-line').forEach((r) => {
     const i = Number(r.dataset.i); const g = r.dataset.g == null ? null : Number(r.dataset.g);
@@ -3274,11 +3275,11 @@ function pkgRenderPreview(animate) {
   document.getElementById('pkPhone').innerHTML = `
     <div class="pk-card">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-        <div style="min-width:0">${d.row.popular ? `<div class="pk-pop" style="color:${a};background:${a}26">MOST POPULAR</div>` : ''}${d.badge ? `<div class="pk-pop" style="color:${a};background:${a}26">${esc(d.badge.toUpperCase())}</div>` : ''}
+        <div style="min-width:0">${d.row.popular ? `<div class="pk-pop" style="color:${a};background:${a}26">MOST POPULAR</div>` : ''}
           <div class="pk-name">${esc(d.name)}</div></div>
         <div class="pk-price" style="color:${a}">${esc(price)}</div>
       </div>
-      <div class="pk-tagline">${esc(d.tagline)}</div>
+      ${d.line.trim() ? `<div class="pk-tagline">${esc(d.line.replace(/\s+/g, ' ').trim())}</div>` : ''}
       ${d.duration.trim() ? `<div class="pk-time"><i style="color:${a}">◷</i>${esc(d.duration.trim())}</div>` : ''}
       <div style="margin-top:12px">${chips}</div>
       ${live.length > PKG_CARD_LINES ? `<div class="pk-more" style="color:${a}">+${live.length - PKG_CARD_LINES} more ⌄</div>` : ''}
@@ -3298,7 +3299,11 @@ function pkgSave() {
   if (!snap.name) { err.textContent = 'Name can\'t be empty.'; return; }
   if (snap.price !== '' && (!/^\d+$/.test(snap.price))) { err.textContent = 'Price must be a whole number (or blank).'; return; }
   const changes = {};
-  for (const k of ['name', 'duration', 'tagline', 'description', 'badge', 'note']) if (snap[k] !== start[k]) changes[k] = snap[k];
+  for (const k of ['name', 'duration', 'note']) if (snap[k] !== start[k]) changes[k] = snap[k];
+  if (snap.line !== start.line) {
+    changes.tagline = snap.line;
+    if ('description' in d.row) changes.description = snap.line;
+  }
   if (snap.price !== start.price) changes.price = snap.price === '' ? null : Number(snap.price);
   if (JSON.stringify(snap.features) !== JSON.stringify(start.features)) changes.features = snap.features;
   if (JSON.stringify(snap.checklist) !== JSON.stringify(start.checklist)) changes.checklist = snap.checklist;
